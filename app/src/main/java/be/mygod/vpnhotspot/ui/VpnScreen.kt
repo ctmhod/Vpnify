@@ -248,8 +248,9 @@ fun VpnScreen() {
                     HairLine()
                     Spacer(Modifier.height(4.dp))
                     ListRow(Glyph.Qr, "Add a server", "Scan a code or paste a link", onClick = { screen = Screen.Add })
-                    ListRow(Glyph.Link, "Share this server", "QR code, share sheet or copy the link",
-                        onClick = { if (current != null) screen = Screen.Share })
+                    // Only when there is a server to share; with none, "Add a server" is the only row.
+                    if (current != null) ListRow(Glyph.Link, "Share this server", "QR code, share sheet or copy the link",
+                        onClick = { screen = Screen.Share })
                     Spacer(Modifier.height(12.dp))
                     Column(Modifier.padding(horizontal = 22.dp)) {
                         GhostButton("Done") { screen = Screen.Main }
@@ -368,16 +369,11 @@ private fun MainScreen(
         ) {
             Box(Modifier.size(14.dp).clip(CircleShape).background(if (connected) androidx.compose.ui.graphics.Color(0xFF2FBF71) else androidx.compose.ui.graphics.Color(0xFFC3D2E8)))
             Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
+            Column(Modifier.weight(1f).padding(end = 8.dp)) {
                 Text(serverName, fontSize = 21.sp, fontWeight = FontWeight.Bold, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(3.dp))
                 Text(serverHint, fontSize = 14.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            if (hasServer) Box(
-                Modifier.size(40.dp).clip(CircleShape).clickable(onClick = onEdit),
-                contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Filled.Edit, contentDescription = "Edit this server", tint = Muted, modifier = Modifier.size(19.dp)) }
-            Spacer(Modifier.width(2.dp))
             Text("\u203A", fontSize = 26.sp, color = Blue)
         }
         Column(

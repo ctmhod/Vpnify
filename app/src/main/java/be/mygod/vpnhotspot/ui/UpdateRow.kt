@@ -260,7 +260,7 @@ object AppUpdater {
     }
 
     fun install(context: Context, file: File) {
-        val uri = FileProvider.getUriForFile(context, "${context.packageName}.log", file)
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
         context.startActivity(Intent(Intent.ACTION_VIEW)
             .setDataAndType(uri, "application/vnd.android.package-archive")
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -446,8 +446,7 @@ fun UpdateRow() {
                             }
                         }
                         is UpdateState.Failed -> {
-                            UpdateMainButton("Close") { UpdateController.open.value = false }
-                            UpdateFramedButton("Try again") { UpdateController.check(context) }
+                            UpdateMainButton("Try again") { UpdateController.check(context) }
                             UpdateFramedButton("Close") { UpdateController.open.value = false }
                         }
                         else -> UpdateFramedButton("Close") { UpdateController.open.value = false }

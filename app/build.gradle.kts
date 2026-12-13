@@ -16,8 +16,8 @@ android {
         applicationId = "app.vpnify"
         minSdk = 29
         targetSdk = 37
-        versionCode = 10800
-        versionName = "1.0.8"
+        versionCode = 10900
+        versionName = "1.0.9"
         ndk {
             abiFilters += listOf("arm64-v8a")
         }
@@ -32,7 +32,7 @@ android {
             if (ksPath != null) {
                 storeFile = file(ksPath)
                 storePassword = System.getenv("VPNIFY_KEY_PASSWORD")
-                keyAlias = "routify"
+                keyAlias = "vpnify"
                 keyPassword = System.getenv("VPNIFY_KEY_PASSWORD")
                 enableV1Signing = true
                 enableV2Signing = true
