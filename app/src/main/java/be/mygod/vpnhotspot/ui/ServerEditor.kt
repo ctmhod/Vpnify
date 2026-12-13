@@ -2,6 +2,7 @@ package be.mygod.vpnhotspot.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -94,15 +95,22 @@ fun ServerEditor(start: XrayServer, inUse: Boolean, onClose: () -> Unit, onSave:
     @Composable fun field(label: String, v: String, set: (String) -> Unit, mod: Modifier = Modifier.fillMaxWidth()) =
         Column(mod) {
             FieldLabel(label)
+            // One line, always: while typing the field scrolls sideways, and when it is not being edited a long value ends
+            // in an ellipsis so it is obvious there is more. Nothing can wrap into a second line inside the fixed height.
+            var editing by remember { mutableStateOf(false) }
             BasicTextField(
                 value = v,
                 onValueChange = set,
                 singleLine = true,
                 textStyle = TextStyle(fontSize = 16.sp, color = Ink),
                 cursorBrush = SolidColor(Blue),
-                modifier = Modifier.fillMaxWidth().heightIn(min = FieldMinHeight).clip(FieldShape).background(Tint),
+                modifier = Modifier.fillMaxWidth().heightIn(min = FieldMinHeight).clip(FieldShape).background(Tint)
+                    .onFocusChanged { editing = it.isFocused },
                 decorationBox = { inner -> Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 15.dp),
-                    contentAlignment = Alignment.CenterStart) { inner() } },
+                    contentAlignment = Alignment.CenterStart) {
+                    if (editing) inner() else Text(v, fontSize = 16.sp, color = Ink, maxLines = 1,
+                        overflow = TextOverflow.Ellipsis, softWrap = false)
+                } },
             )
         }
     fun save() {
