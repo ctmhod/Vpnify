@@ -60,8 +60,6 @@ fun SettingsScreen(onBack: () -> Unit) {
     var logNote by remember { mutableStateOf("") }
     var dnsValue by remember { mutableStateOf(AppSettings.dns) }
     var dnsOpen by remember { mutableStateOf(false) }
-    var helpOpen by remember { mutableStateOf(false) }
-    var newOpen by remember { mutableStateOf(false) }
     var privacyOpen by remember { mutableStateOf(false) }
     var dnsDraft by remember { mutableStateOf(AppSettings.dns) }
     var dnsError by remember { mutableStateOf<String?>(null) }
@@ -107,25 +105,26 @@ fun SettingsScreen(onBack: () -> Unit) {
         ) {
             Text("About", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f))
         }
-        // His order, and his count: six rows always, plus Source code only when developer mode is on.
+        // His order: six rows, plus Error log only when developer mode is on.
         UpdateRow()
+        ListRow(Glyph.Code, "Source code", "github.com/ctmhod/Vpnify", onClick = { open("https://github.com/ctmhod/Vpnify") })
+        ListRow(Glyph.Flag, "Report an issue", "github.com/ctmhod/Vpnify/issues", onClick = { open("https://github.com/ctmhod/Vpnify/issues") })
+        ListRow(Glyph.Mail, "Contact developer", "@ctmhod on Telegram", onClick = { open("https://t.me/ctmhod") })
         ListRow(Glyph.Link, "Share the app", "Send the download link", onClick = {
+            // Short English description plus the download page, never the repository.
+            val text = "Vpnify - a simple VPN app for Android. Paste your server link, tap connect.\n" +
+                "Download: https://ctmhod.github.io/Vpnify/"
             try {
                 context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
-                    .putExtra(Intent.EXTRA_TEXT, "Vpnify: https://ctmhod.github.io/Vpnify/"), "Share the app"))
+                    .putExtra(Intent.EXTRA_TEXT, text), "Share the app"))
             } catch (_: Throwable) { }
         })
-        ListRow(Glyph.Info, "How to use", "Set it up in a few steps", onClick = { helpOpen = true })
-        ListRow(Glyph.Bolt, "What's new", "What changed in each version", onClick = { newOpen = true })
-        ListRow(Glyph.Mail, "Contact developer", "@ctmhod on Telegram", onClick = { open("https://t.me/ctmhod") })
         ListRow(Glyph.Shield, "Privacy policy", "What Vpnify does with your data", onClick = { privacyOpen = true })
         // Same rule as his other apps: the error log row exists only when Android Developer options are on.
         val developerOptionsOn = try {
             android.provider.Settings.Global.getInt(context.contentResolver,
                 android.provider.Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0) == 1
         } catch (_: Throwable) { false }
-        if (developerOptionsOn) ListRow(Glyph.Code, "Source code", "github.com/ctmhod/Vpnify",
-            onClick = { open("https://github.com/ctmhod/Vpnify") })
         if (developerOptionsOn) ListRow(Glyph.Info, "Error log", logNote.ifBlank { "Copy the connection log" }, onClick = {
             val text = be.mygod.vpnhotspot.xray.XrayController.logExcerpt("phone.log")
             val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
@@ -144,23 +143,6 @@ fun SettingsScreen(onBack: () -> Unit) {
             else { val clean = v.ifEmpty { "8.8.8.8" }; AppSettings.dns = clean; dnsValue = clean; dnsOpen = false }
         })
     if (themeOpen) ThemeScreen(theme, onPick = { theme = it; AppSettings.theme = it }, onClose = { themeOpen = false })
-    if (helpOpen) InfoScreen("How to use", listOf(
-        "Paste your server link, then tap the big button to connect.",
-        "The first time, Android asks for permission to set up a VPN. Allow it.",
-        "To add another server, tap the server box at the top, then Add a server: scan a QR code or paste the link.",
-        "To share a server with someone, open the server list and tap Share this server.",
-        "Your server link stays on this phone. Nothing is uploaded anywhere.",
-    ), onClose = { helpOpen = false })
-    if (newOpen) InfoScreen("What's new", listOf(
-        "1.0.14  Delete a server from the list, and new DNS and Theme screens.",
-        "1.0.13  The version number is no longer shown.",
-        "1.0.12  The in-app update is the same one as in the other apps.",
-        "1.0.11  Long values in the server editor stay on one line.",
-        "1.0.10  The server editor has a new look.",
-        "1.0.9   The in-app update installs again, and the server box is cleaner.",
-        "1.0.8   Add a server asks first, and the launch logo is never cropped.",
-        "1.0.7   The tunnel is IPv4-only, which fixed \"connected but no internet\".",
-    ), onClose = { newOpen = false })
     if (privacyOpen) InfoScreen("Privacy policy", listOf(
         "Vpnify collects nothing about you. There is no account, no analytics and no advertising.",
         "Your server link is stored on this phone only.",
