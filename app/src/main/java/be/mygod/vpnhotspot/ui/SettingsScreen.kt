@@ -92,7 +92,7 @@ fun SettingsScreen(onBack: () -> Unit) {
             onClick = { dnsDraft = dnsValue; dnsError = null; dnsOpen = true },
         )
         ListRow(
-            kind = Glyph.Palette,
+            kind = Glyph.Theme,
             title = "Theme",
             subtitle = when (theme) { 1 -> "Light"; 2 -> "Dark"; else -> "Auto (follow the phone)" },
             onClick = { themeOpen = true },

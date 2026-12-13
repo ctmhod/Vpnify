@@ -58,7 +58,7 @@ internal val ErrorTint: Color @Composable get() = if (isDarkTheme()) Color(0xFF3
 internal val Hair: Color @Composable get() = if (isDarkTheme()) Color(0xFF232A34) else Color(0xFFE8EEF7)
 
 /** Line icons drawn by hand, so every screen uses the same set and the same stroke. */
-enum class Glyph { Qr, Link, Copy, Theme, Download, Code, Flag, Mail, Info, Shield, Bolt, Share, Power, Palette }
+enum class Glyph { Qr, Link, Copy, Theme, Download, Code, Flag, Mail, Info, Shield, Bolt, Share, Power }
 
 @Composable
 internal fun LineIcon(kind: Glyph, tint: Color = Blue, size: Dp = 24.dp, stroke: Dp = 1.8.dp) {
@@ -86,11 +86,15 @@ internal fun LineIcon(kind: Glyph, tint: Color = Blue, size: Dp = 24.dp, stroke:
                 rect(s * 0.34f, s * 0.34f, s * 0.50f, s * 0.50f, 3f)
             }
             Glyph.Theme -> {
-                drawCircle(tint, radius = s * 0.34f, style = Stroke(w))
-                val p = Path().apply {
-                    moveTo(s * 0.5f, s * 0.16f); lineTo(s * 0.5f, s * 0.84f); close()
+                // The appearance mark: a circle with one half filled, the same shape his other apps use.
+                val r = s * 0.34f
+                val c = Offset(s / 2f, s / 2f)
+                drawCircle(tint, radius = r, center = c, style = Stroke(w))
+                val half = Path().apply {
+                    addArc(androidx.compose.ui.geometry.Rect(c.x - r, c.y - r, c.x + r, c.y + r), 270f, 180f)
+                    close()
                 }
-                drawPath(p, tint)
+                drawPath(half, tint)
             }
             Glyph.Download -> {
                 line(s * 0.5f, s * 0.12f, s * 0.5f, s * 0.62f)
@@ -146,15 +150,6 @@ internal fun LineIcon(kind: Glyph, tint: Color = Blue, size: Dp = 24.dp, stroke:
                     topLeft = Offset(pad, pad * 1.7f), size = Size(s - pad * 2, s - pad * 2),
                     style = Stroke(w, cap = StrokeCap.Round))
                 line(s * 0.5f, s * 0.10f, s * 0.5f, s * 0.46f)
-            }
-            Glyph.Palette -> {
-                // An artist's palette: an open ring with paint dots inside.
-                drawArc(tint, 40f, 300f, false,
-                    topLeft = Offset(pad, pad), size = Size(s - pad * 2, s - pad * 2),
-                    style = Stroke(w, cap = StrokeCap.Round))
-                drawCircle(tint, radius = s * 0.055f, center = Offset(s * 0.36f, s * 0.34f))
-                drawCircle(tint, radius = s * 0.055f, center = Offset(s * 0.58f, s * 0.29f))
-                drawCircle(tint, radius = s * 0.055f, center = Offset(s * 0.67f, s * 0.52f))
             }
             Glyph.Shield -> {
                 val p = Path().apply {

@@ -8,13 +8,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import android.content.SharedPreferences
-import be.mygod.vpnhotspot.App.Companion.app
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
@@ -78,28 +75,21 @@ private val LightColors = lightColorScheme(
     error = Color(0xFFBA1A1A),
 )
 
-/** Theme choice: 0 = Auto (follow the phone), 1 = Light, 2 = Dark. */
+/** Theme choice: 0 = Auto (follow the phone), 1 = Light, 2 = Dark.
+ *  It is held as Compose state, so picking one repaints every screen at once; nothing has to be restarted,
+ *  and the choice survives rotation because it lives here and in the app's preferences, not in a screen. */
 object ThemeMode {
-    const val KEY = "routify.theme"
     const val AUTO = 0
     const val LIGHT = 1
     const val DARK = 2
+    private val state = mutableStateOf(be.mygod.vpnhotspot.ui.AppSettings.theme)
     var mode: Int
-        get() = be.mygod.vpnhotspot.ui.AppSettings.theme
-        set(value) { be.mygod.vpnhotspot.ui.AppSettings.theme = value }
+        get() = state.value
+        set(value) { state.value = value; be.mygod.vpnhotspot.ui.AppSettings.theme = value }
 }
 
 @Composable
-fun rememberThemeMode(): Int {
-    var mode by remember { mutableIntStateOf(ThemeMode.mode) }
-    DisposableEffect(Unit) {
-        val l = SharedPreferences.OnSharedPreferenceChangeListener { _, k -> if (k == ThemeMode.KEY) mode = ThemeMode.mode }
-        app.pref.registerOnSharedPreferenceChangeListener(l)
-        mode = ThemeMode.mode
-        onDispose { app.pref.unregisterOnSharedPreferenceChangeListener(l) }
-    }
-    return mode
-}
+fun rememberThemeMode(): Int = ThemeMode.mode
 
 @Composable
 fun isDarkTheme(): Boolean = when (rememberThemeMode()) {
