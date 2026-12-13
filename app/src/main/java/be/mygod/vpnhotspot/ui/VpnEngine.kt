@@ -38,8 +38,20 @@ object VpnEngine {
     @Volatile private var supervisor: Thread? = null
     @Volatile private var netCallback: ConnectivityManager.NetworkCallback? = null
     @Volatile private var backoffMs = 2_000L
+    /** Only one connect attempt may be in flight, whatever asks for it. */
+    private val attempt = java.util.concurrent.atomic.AtomicBoolean(false)
+    @Volatile private var attemptSkipped = false
+    @Volatile private var failedTries = 0
+    private const val MAX_TRIES = 5
 
     suspend fun connect(server: XrayServer): Boolean {
+        // The screen, the supervisor and the network callback can all ask at the same moment.
+        // One attempt at a time, so two engine starts never race each other.
+        if (!attempt.compareAndSet(false, true)) {
+            attemptSkipped = true
+            return false
+        }
+        attemptSkipped = false
         _busy.value = true
         try {
             _status.value = "Connecting..."
@@ -56,7 +68,8 @@ object VpnEngine {
             }
             val p = XrayController.startPhoneEngine(fixed)
             if (p == null) {
-                _status.value = "The engine did not start. See the error log."
+                val why = XrayController.logExcerpt("phone.log").take(160).ifBlank { "no engine log" }
+                _status.value = "The engine did not start: $why"
                 return false
             }
             val bad = withContext(Dispatchers.IO) { PhoneVpn.serverCheck(p) }
@@ -80,6 +93,8 @@ object VpnEngine {
                 XrayController.appendLog("Background notification: ${e.javaClass.simpleName}")
             }
             lastServer = fixed
+            failedTries = 0
+            backoffMs = 2_000L
             _connected.value = true
             _status.value = "Connected"
             startWatcher(p)
@@ -89,10 +104,11 @@ object VpnEngine {
             throw e
         } catch (e: Throwable) {
             XrayController.appendLog("Connect failed: ${e.javaClass.simpleName} ${e.message}")
-            _status.value = "Connect failed (${e.javaClass.simpleName})"
+            _status.value = "Connect failed: ${e.message?.take(120) ?: e.javaClass.simpleName}"
             return false
         } finally {
             _busy.value = false
+            attempt.set(false)
         }
     }
 
@@ -123,14 +139,29 @@ object VpnEngine {
                     } catch (_: Throwable) {
                         return@Thread
                     }
-                    if (!_connected.value) { backoffMs = 2_000; continue }
-                    if (PhoneVpnService.instance?.isUp() == true) { backoffMs = 2_000; continue }
+                    if (!_connected.value) { backoffMs = 2_000; failedTries = 0; continue }
+                    if (PhoneVpnService.instance?.isUp() == true) { backoffMs = 2_000; failedTries = 0; continue }
                     val server = lastServer ?: continue
                     val ok = runBlocking { connect(server) }
-                    if (!ok) {
-                        try { Thread.sleep(backoffMs) } catch (_: Throwable) { return@Thread }
-                        backoffMs = (backoffMs * 2).coerceAtMost(60_000L)
+                    if (ok) {
+                        backoffMs = 2_000
+                        failedTries = 0
+                        continue
                     }
+                    if (attemptSkipped) continue // someone else is already trying
+                    failedTries++
+                    if (failedTries >= MAX_TRIES) {
+                        // Stop trying and say so, instead of retrying a dead server for ever behind a screen
+                        // that still says connected.
+                        _connected.value = false
+                        _status.value = "Cannot reach the server. Check the server or the network, then tap Connect."
+                        try { XrayController.stopPhoneEngine() } catch (_: Throwable) { }
+                        failedTries = 0
+                        backoffMs = 2_000
+                        continue
+                    }
+                    try { Thread.sleep(backoffMs) } catch (_: Throwable) { return@Thread }
+                    backoffMs = (backoffMs * 2).coerceAtMost(30_000L)
                 }
             }
             thread.isDaemon = true
@@ -144,6 +175,8 @@ object VpnEngine {
                 override fun onAvailable(network: Network) {
                     if (_connected.value && PhoneVpnService.instance?.isUp() != true) {
                         val server = lastServer ?: return
+                        // connect() itself refuses when an attempt is already running, so this can never
+                        // become a second concurrent engine start.
                         Thread { runBlocking { connect(server) } }.start()
                     }
                 }
@@ -177,9 +210,12 @@ object VpnEngine {
                     val moved = if (last < 0 || now < 0) -1L else now - last
                     last = now
                     if (PhoneVpnService.instance?.isUp() != true) {
-                        _connected.value = false
-                        _status.value = PhoneVpn.status.value.ifBlank { "The VPN stopped." }
-                        break
+                        // The tunnel went away. Stay in the "wants to be connected" state and let the
+                        // supervisor rebuild it; the supervisor gives up and reports if it cannot.
+                        _status.value = "Reconnecting..."
+                        tick = 0
+                        last = totalMoved()
+                        continue
                     }
                     if (++tick % 3 == 0) PhoneVpn.failover(moved >= HealthGate.DEFAULT_BUSY_BYTES)
                 }

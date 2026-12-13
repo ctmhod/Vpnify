@@ -124,8 +124,10 @@ private class CameraHolder(
             val id = manager.cameraIdList.firstOrNull { c ->
                 manager.getCameraCharacteristics(c).get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_BACK
             } ?: manager.cameraIdList.firstOrNull() ?: run { onError("No camera on this device."); return }
-            thread = HandlerThread("vpnify-camera").also { it.start() }
-            handler = Handler(thread!!.looper)
+            val t = HandlerThread("vpnify-camera").also { it.start() }
+            thread = t
+            val looper = t.looper ?: run { onError("The camera could not start on this device."); return }
+            handler = Handler(looper)
             val surfaceTexture = view.surfaceTexture ?: run { onError("The camera preview is not ready."); return }
             surfaceTexture.setDefaultBufferSize(width.coerceAtLeast(640), height.coerceAtLeast(480))
             val preview = Surface(surfaceTexture)

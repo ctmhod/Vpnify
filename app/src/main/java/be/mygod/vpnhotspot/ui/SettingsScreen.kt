@@ -88,7 +88,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                     updateNote = when (r) {
                         is Updates.Result.Latest -> "You are on the latest version"
                         is Updates.Result.Failed -> "Could not check (${r.why})"
-                        is Updates.Result.Newer -> withContext(Dispatchers.IO) { Updates.downloadAndInstall(context, r.url) }
+                        is Updates.Result.Newer -> withContext(Dispatchers.IO) { Updates.downloadAndInstall(context, r.url, r.size) }
                             ?: "Downloading ${r.tag}..."
                     }
                 }
