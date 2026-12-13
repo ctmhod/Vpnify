@@ -26,6 +26,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -86,15 +89,19 @@ fun ScanScreen(onBack: () -> Unit, onCode: (String) -> Unit) {
             Box(
                 Modifier.size(44.dp).clip(CircleShape).background(Color(0xCCFFFFFF)).clickable(onClick = onBack),
                 contentAlignment = Alignment.Center,
-            ) { Text("\u2039", fontSize = 26.sp, color = Blue, fontWeight = FontWeight.Bold) }
+            ) { Icon(Icons.Filled.ArrowBack, contentDescription = "Back", tint = Blue, modifier = Modifier.size(22.dp)) }
         }
         Column(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0xCC000000)).padding(22.dp),
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                .clip(androidx.compose.foundation.shape.RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
+                .background(Color.White).padding(horizontal = 22.dp, vertical = 22.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text(message, fontSize = 16.sp, color = Color.White)
+            Text("Scan a server code", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Ink)
             Spacer(Modifier.height(6.dp))
-            Text("Nothing is added until the code is read.", fontSize = 13.sp, color = Color(0xFFB9C6DA))
+            Text(message, fontSize = 15.sp, color = Muted)
+            Spacer(Modifier.height(4.dp))
+            Text("Nothing is added until the code is read.", fontSize = 13.sp, color = Faint)
         }
     }
 }

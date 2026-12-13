@@ -21,7 +21,7 @@ class XrayService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         pending = false
         val nm = getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Routify connection", NotificationManager.IMPORTANCE_LOW))
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Vpnify connection", NotificationManager.IMPORTANCE_MIN))
         val open = packageManager.getLaunchIntentForPackage(packageName)?.let {
   PendingIntent.getActivity(this, 0, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         }

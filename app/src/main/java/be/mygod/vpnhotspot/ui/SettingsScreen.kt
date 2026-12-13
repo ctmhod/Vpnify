@@ -11,12 +11,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -37,13 +37,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private val Page = Color(0xFFF4F6FA)
-private val Title = Color(0xFF1F1F1F)
-private val Sub = Color(0xFF5F6368)
-private val Accent = Color(0xFF1F6FEB)
-private val Rule = Color(0xFFDCE0E7)
-
-/** Plain Material list, the same shape as the Settings screen in his other apps. */
+/**
+ * One plain list, the same shapes and the same type as the rest of the app: an icon tile, a bold title,
+ * a grey line under it, a toggle where it belongs, a rule between blocks, and About at the bottom.
+ */
 @Composable
 fun SettingsScreen(onBack: () -> Unit) {
     val context = LocalContext.current
@@ -56,31 +53,39 @@ fun SettingsScreen(onBack: () -> Unit) {
     fun open(url: String) {
         try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (_: Throwable) { }
     }
-    Column(Modifier.fillMaxSize().background(Page).verticalScroll(rememberScrollState())) {
-        Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 26.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("\u2190", fontSize = 24.sp, color = Title, modifier = Modifier.clickable(onClick = onBack).padding(8.dp))
-            Spacer(Modifier.width(16.dp))
-            Text("Settings", fontSize = 22.sp, color = Title)
-        }
-        SettingRow(icon = "\u23FB", title = "Connect automatically", subtitle = "Connect when Vpnify opens") {
-            Switch(checked = auto, onCheckedChange = { auto = it; AppSettings.autoConnect = it })
-        }
-        SettingRow(
-            icon = "\u25D1",
+    Column(Modifier.fillMaxSize().background(Color.White).verticalScroll(rememberScrollState())) {
+        ScreenBar(title = "Settings", onBack = onBack)
+        Spacer(Modifier.height(12.dp))
+        ListRow(
+            kind = Glyph.Shield,
+            title = "Connect automatically",
+            subtitle = "Connect as soon as Vpnify opens",
+            trailing = {
+                Switch(
+                    checked = auto,
+                    onCheckedChange = { auto = it; AppSettings.autoConnect = it },
+                    colors = SwitchDefaults.colors(checkedTrackColor = Blue, checkedThumbColor = Color.White),
+                )
+            },
+        )
+        ListRow(
+            kind = Glyph.Theme,
             title = "Theme",
             subtitle = when (theme) { 1 -> "Light"; 2 -> "Dark"; else -> "System" },
             onClick = { themeOpen = true },
         )
-        Spacer(Modifier.height(6.dp))
-        Row(Modifier.fillMaxWidth().height(1.dp).background(Rule)) { }
-        Text("About", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Title,
-            modifier = Modifier.padding(start = 24.dp, top = 22.dp, bottom = 8.dp))
-        SettingRow(
-            icon = "\u2193",
+        Spacer(Modifier.height(10.dp))
+        HairLine()
+        Text(
+            "About", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Ink,
+            modifier = Modifier.padding(start = 22.dp, top = 18.dp, bottom = 6.dp),
+        )
+        ListRow(
+            kind = Glyph.Download,
             title = "Check updates",
             subtitle = updateNote.ifBlank { if (working) "Checking..." else "Look for a newer version and install it" },
             onClick = {
-                if (working) return@SettingRow
+                if (working) return@ListRow
                 working = true
                 scope.launch {
                     val r = withContext(Dispatchers.IO) { Updates.check() }
@@ -94,57 +99,35 @@ fun SettingsScreen(onBack: () -> Unit) {
                 }
             },
         )
-        SettingRow(icon = "< >", title = "Source code", subtitle = "github.com/ctmhod/Vpnify",
-            onClick = { open("https://github.com/ctmhod/Vpnify") })
-        SettingRow(icon = "\u2691", title = "Report issue", subtitle = "github.com/ctmhod/Vpnify/issues",
-            onClick = { open("https://github.com/ctmhod/Vpnify/issues") })
-        SettingRow(icon = "\u2709", title = "Contact developer", subtitle = "@ctmhod on Telegram",
-            onClick = { open("https://t.me/ctmhod") })
-        SettingRow(icon = "\u24D8", title = "Version", subtitle = BuildConfig.VERSION_NAME)
-        Spacer(Modifier.height(24.dp))
+        ListRow(Glyph.Code, "Source code", "github.com/ctmhod/Vpnify") { open("https://github.com/ctmhod/Vpnify") }
+        ListRow(Glyph.Flag, "Report issue", "github.com/ctmhod/Vpnify/issues") { open("https://github.com/ctmhod/Vpnify/issues") }
+        ListRow(Glyph.Mail, "Contact developer", "@ctmhod on Telegram") { open("https://t.me/ctmhod") }
+        ListRow(Glyph.Info, "Version", BuildConfig.VERSION_NAME)
+        Spacer(Modifier.height(26.dp))
     }
     if (themeOpen) AlertDialog(
         onDismissRequest = { themeOpen = false },
-        title = { Text("Theme") },
+        containerColor = Color.White,
+        title = { Text("Theme", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Ink) },
         text = {
             Column {
                 listOf("System", "Light", "Dark").forEachIndexed { i, label ->
                     Row(
                         Modifier.fillMaxWidth().clickable { theme = i; AppSettings.theme = i; themeOpen = false }
-                            .padding(vertical = 14.dp),
+                            .padding(vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        androidx.compose.material3.RadioButton(selected = theme == i, onClick = { theme = i; AppSettings.theme = i; themeOpen = false })
+                        androidx.compose.material3.RadioButton(
+                            selected = theme == i,
+                            onClick = { theme = i; AppSettings.theme = i; themeOpen = false },
+                            colors = androidx.compose.material3.RadioButtonDefaults.colors(selectedColor = Blue),
+                        )
                         Spacer(Modifier.width(8.dp))
-                        Text(label, fontSize = 17.sp, color = Title)
+                        Text(label, fontSize = 17.sp, color = Ink)
                     }
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { themeOpen = false }) { Text("Close") } },
+        confirmButton = { TextButton(onClick = { themeOpen = false }) { Text("Close", color = Blue) } },
     )
-}
-
-@Composable
-private fun SettingRow(
-    icon: String,
-    title: String,
-    subtitle: String,
-    onClick: (() -> Unit)? = null,
-    trailing: @Composable (() -> Unit)? = null,
-) {
-    Row(
-        Modifier.fillMaxWidth()
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(horizontal = 22.dp, vertical = 18.dp),
-        verticalAlignment = Alignment.Top,
-    ) {
-        Text(icon, fontSize = 20.sp, color = Title, modifier = Modifier.width(44.dp).padding(top = 2.dp))
-        Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 18.sp, fontWeight = FontWeight.Medium, color = Title)
-            Spacer(Modifier.height(3.dp))
-            Text(subtitle, fontSize = 15.sp, color = Sub, lineHeight = 20.sp)
-        }
-        if (trailing != null) trailing()
-    }
 }

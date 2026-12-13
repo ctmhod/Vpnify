@@ -33,7 +33,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -67,13 +72,6 @@ import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
 import kotlinx.coroutines.launch
 
-internal val Blue = androidx.compose.ui.graphics.Color(0xFF1F6FEB)
-internal val Ink = androidx.compose.ui.graphics.Color(0xFF0F1F3A)
-internal val Muted = androidx.compose.ui.graphics.Color(0xFF6B7A93)
-internal val Faint = androidx.compose.ui.graphics.Color(0xFF96A3B8)
-internal val Tint = androidx.compose.ui.graphics.Color(0xFFF3F8FF)
-internal val TintLine = androidx.compose.ui.graphics.Color(0xFFE1ECFC)
-
 private enum class Screen { Main, Servers, Add, Share, Scan, Settings }
 
 /** The whole app: one server chip, one big button, and a sheet for everything about servers. */
@@ -88,6 +86,8 @@ fun VpnScreen() {
     var screen by remember { mutableStateOf(Screen.Main) }
     var editing by remember { mutableStateOf<Int?>(null) }
     var pasteOpen by remember { mutableStateOf(false) }
+    var pingText by remember { mutableStateOf("") }
+    var pinging by remember { mutableStateOf(false) }
     var pasteText by remember { mutableStateOf("") }
     var pasteError by remember { mutableStateOf<String?>(null) }
     val connected by VpnEngine.connected.collectAsState()
@@ -97,7 +97,6 @@ fun VpnScreen() {
     var pendingServer by remember { mutableStateOf<XrayServer?>(null) }
     var permFlow by remember { mutableStateOf(false) }
     var permTick by remember { mutableIntStateOf(0) }
-    var askedNotif by remember { mutableStateOf(false) }
     var askedBattery by remember { mutableStateOf(false) }
 
     fun hasNotification(): Boolean = Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(context,
@@ -120,7 +119,6 @@ fun VpnScreen() {
     val doConnect: (XrayServer) -> Unit = { server ->
         scope.launch { VpnEngine.connect(server) }
     }
-    val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { permTick++ }
     val batteryLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { permTick++ }
     val vpnLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val server = pendingServer
@@ -135,11 +133,6 @@ fun VpnScreen() {
 
     LaunchedEffect(permFlow, permTick) {
         if (!permFlow) return@LaunchedEffect
-        if (!hasNotification() && !askedNotif) {
-            askedNotif = true
-            notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-            return@LaunchedEffect
-        }
         if (!batteryOk() && !askedBattery) {
             askedBattery = true
             try {
@@ -156,20 +149,8 @@ fun VpnScreen() {
         val ask = try { PhoneVpn.consentIntent(context) } catch (_: Throwable) { null }
         if (ask != null) vpnLauncher.launch(ask) else doConnect(server)
     }
-    LaunchedEffect(Unit) {
-        if (!app.pref.getBoolean("asked_perms", false)) {
-            app.pref.edit().putBoolean("asked_perms", true).apply()
-            pendingServer = null
-            askedNotif = false
-            askedBattery = false
-            permTick++
-            permFlow = true
-        }
-    }
-
     fun startConnect(server: XrayServer) {
         pendingServer = server
-        askedNotif = false
         askedBattery = false
         permTick++
         permFlow = true
@@ -208,6 +189,20 @@ fun VpnScreen() {
             busy = busy,
             status = if (connected) engineStatus.ifBlank { "Connected" } else engineStatus,
             onChip = { screen = Screen.Servers },
+            onEdit = { if (current != null) editing = selected },
+            pingText = pingText,
+            pinging = pinging,
+            onPing = {
+                val server = current
+                if (server != null && !pinging) {
+                    pinging = true
+                    pingText = ""
+                    scope.launch {
+                        pingText = Ping.measure(server)
+                        pinging = false
+                    }
+                }
+            },
             onSettings = { screen = Screen.Settings },
             onCircle = {
                 if (connected) scope.launch { VpnEngine.disconnect() }
@@ -219,42 +214,55 @@ fun VpnScreen() {
         )
         if (screen == Screen.Servers) {
             Scrim(onDismiss = { screen = Screen.Main }) {
-                Column(Modifier.padding(horizontal = 22.dp).padding(bottom = 26.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Servers", fontSize = 25.sp, fontWeight = FontWeight.Bold, color = Ink)
-                    Spacer(Modifier.height(4.dp))
-                    if (servers.isEmpty()) Text("No servers yet.", fontSize = 17.sp, color = Muted)
+                Column(Modifier.padding(bottom = 20.dp)) {
+                    ScreenBar(
+                        title = "Servers",
+                        subtitle = if (servers.isEmpty()) "Add your first server to connect"
+                        else "Tap a server to use it, the pencil to edit it",
+                    )
+                    Spacer(Modifier.height(10.dp))
                     servers.forEachIndexed { i, s ->
                         ServerRow(
                             name = s?.name ?: "Invalid link",
                             note = if (i == selected) "In use" else "Tap to switch",
                             selectedNow = i == selected,
                             onClick = { save(links, i); screen = Screen.Main },
+                            onEdit = { editing = i },
                         )
                     }
-                    Spacer(Modifier.height(6.dp))
-                    ActionRow("+", "Add a server") { screen = Screen.Add }
-                    ActionRow("\u2197", "Share this server") { if (current != null) screen = Screen.Share }
-                    SheetButton("Done") { screen = Screen.Main }
+                    Spacer(Modifier.height(12.dp))
+                    HairLine()
+                    Spacer(Modifier.height(4.dp))
+                    ListRow(Glyph.Qr, "Add a server", "Scan a code or paste a link") { screen = Screen.Add }
+                    ListRow(Glyph.Link, "Share this server", "QR code, share sheet or copy the link") {
+                        if (current != null) screen = Screen.Share
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Column(Modifier.padding(horizontal = 22.dp)) {
+                        GhostButton("Done") { screen = Screen.Main }
+                    }
                 }
             }
         }
         if (screen == Screen.Add) {
             Scrim(onDismiss = { screen = Screen.Main }) {
-                Column(Modifier.padding(horizontal = 22.dp).padding(bottom = 26.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Add a server", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Ink)
-                    Text("Two ways, both quick", fontSize = 16.sp, color = Muted)
-                    Spacer(Modifier.height(6.dp))
-                    ActionRow("\u25A3", "Scan QR code", "Point the camera at the code") {
+                Column(Modifier.padding(bottom = 20.dp)) {
+                    ScreenBar(title = "Add a server", subtitle = "Scan the code, or paste the link")
+                    Spacer(Modifier.height(10.dp))
+                    ListRow(Glyph.Qr, "Scan QR code", "Point the camera at the code") {
                         if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
                             screen = Screen.Scan
                         else cameraLauncher.launch(Manifest.permission.CAMERA)
                     }
-                    ActionRow("\u2398", "Paste a link", "vless:// or vmess://") {
+                    ListRow(Glyph.Link, "Paste a link", "vless:// or vmess://") {
                         pasteText = ""
                         pasteError = null
                         pasteOpen = true
                     }
-                    SheetButton("Cancel") { screen = Screen.Main }
+                    Spacer(Modifier.height(14.dp))
+                    Column(Modifier.padding(horizontal = 22.dp)) {
+                        GhostButton("Cancel") { screen = Screen.Main }
+                    }
                 }
             }
         }
@@ -284,7 +292,8 @@ fun VpnScreen() {
     if (pasteOpen) {
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { pasteOpen = false },
-            title = { Text("Paste a server link") },
+            containerColor = androidx.compose.ui.graphics.Color.White,
+            title = { Text("Paste a server link", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Ink) },
             text = {
                 Column {
                     OutlinedTextField(
@@ -306,9 +315,9 @@ fun VpnScreen() {
                 TextButton(onClick = {
                     if (XrayServer.parse(pasteText) == null) pasteError = "That is not a valid vless:// or vmess:// link"
                     else { addLink(pasteText); pasteOpen = false; screen = Screen.Main }
-                }) { Text("Add") }
+                }) { Text("Add", color = Blue, fontWeight = FontWeight.Bold) }
             },
-            dismissButton = { TextButton(onClick = { pasteOpen = false }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { pasteOpen = false }) { Text("Cancel", color = Muted) } },
         )
     }
 }
@@ -322,6 +331,10 @@ private fun MainScreen(
     busy: Boolean,
     status: String,
     onChip: () -> Unit,
+    onEdit: () -> Unit,
+    pingText: String,
+    pinging: Boolean,
+    onPing: () -> Unit,
     onCircle: () -> Unit,
     onSettings: () -> Unit,
 ) {
@@ -329,7 +342,7 @@ private fun MainScreen(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(brand, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Blue, modifier = Modifier.weight(1f))
             Box(Modifier.size(42.dp).clip(CircleShape).background(Tint).clickable(onClick = onSettings), contentAlignment = Alignment.Center) {
-                Text("\u2699", fontSize = 20.sp, color = Blue)
+                Icon(Icons.Filled.Settings, contentDescription = "Settings", tint = Blue, modifier = Modifier.size(21.dp))
             }
         }
         Spacer(Modifier.height(18.dp))
@@ -345,6 +358,11 @@ private fun MainScreen(
                 Spacer(Modifier.height(3.dp))
                 Text(serverHint, fontSize = 14.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+            Box(
+                Modifier.size(40.dp).clip(CircleShape).clickable(onClick = onEdit),
+                contentAlignment = Alignment.Center,
+            ) { Icon(Icons.Filled.Edit, contentDescription = "Edit this server", tint = Muted, modifier = Modifier.size(19.dp)) }
+            Spacer(Modifier.width(2.dp))
             Text("\u203A", fontSize = 26.sp, color = Blue)
         }
         Column(
@@ -379,11 +397,21 @@ private fun MainScreen(
                 }
             }
         }
-        Text(
-            "Your data is never recorded or tracked",
-            modifier = Modifier.fillMaxWidth(), fontSize = 13.sp, color = Faint,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-        )
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(onClick = onPing).padding(vertical = 10.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (pinging) {
+                CircularProgressIndicator(Modifier.size(14.dp), color = Faint, strokeWidth = 2.dp)
+                Spacer(Modifier.width(8.dp))
+                Text("Measuring...", fontSize = 13.sp, color = Faint)
+            } else {
+                LineIcon(Glyph.Download, Faint, 15.dp, 1.5.dp)
+                Spacer(Modifier.width(7.dp))
+                Text(pingText.ifBlank { "Test ping" }, fontSize = 13.sp, color = Faint)
+            }
+        }
     }
 }
 
@@ -428,53 +456,32 @@ private fun Scrim(onDismiss: () -> Unit, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun ServerRow(name: String, note: String, selectedNow: Boolean, onClick: () -> Unit) {
+private fun ServerRow(name: String, note: String, selectedNow: Boolean, onClick: () -> Unit, onEdit: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth()
+        Modifier.fillMaxWidth().padding(horizontal = 14.dp).padding(vertical = 4.dp)
             .clip(RoundedCornerShape(18.dp))
             .background(if (selectedNow) androidx.compose.ui.graphics.Color(0xFFEBF2FE) else Tint)
             .clickable(onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 18.dp),
+            .padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            Modifier.size(22.dp).clip(CircleShape)
-                .background(if (selectedNow) Blue else androidx.compose.ui.graphics.Color.Transparent)
-                .then(if (selectedNow) Modifier else Modifier.background(androidx.compose.ui.graphics.Color(0xFFC6D2E4))),
-        )
+            Modifier.size(24.dp).clip(CircleShape)
+                .background(if (selectedNow) Blue else androidx.compose.ui.graphics.Color(0xFFC6D2E4)),
+            contentAlignment = Alignment.Center,
+        ) { if (selectedNow) Icon(Icons.Filled.Check, contentDescription = null, tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(15.dp)) }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(name, fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(name, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(2.dp))
             Text(note, fontSize = 13.sp, color = Muted)
         }
-    }
-}
-
-@Composable
-private fun ActionRow(icon: String, label: String, note: String? = null, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
         Box(
-            Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(androidx.compose.ui.graphics.Color(0xFFE9F1FE)),
+            Modifier.size(42.dp).clip(CircleShape).background(androidx.compose.ui.graphics.Color.White)
+                .clickable(onClick = onEdit),
             contentAlignment = Alignment.Center,
-        ) { Text(icon, fontSize = 20.sp, color = Blue, fontWeight = FontWeight.Bold) }
-        Spacer(Modifier.width(16.dp))
-        Column {
-            Text(label, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Blue)
-            if (note != null) Text(note, fontSize = 13.sp, color = Muted)
-        }
+        ) { Icon(Icons.Filled.Edit, contentDescription = "Edit this server", tint = Blue, modifier = Modifier.size(19.dp)) }
     }
-}
-
-@Composable
-private fun SheetButton(label: String, onClick: () -> Unit) {
-    Box(
-        Modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(18.dp)).background(Tint).clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) { Text(label, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Blue) }
 }
 
 @Composable
@@ -482,57 +489,48 @@ private fun ShareScreen(server: XrayServer, onBack: () -> Unit, onEdit: () -> Un
     val context = LocalContext.current
     val link = server.toLink()
     val qr = remember(link) { qrBitmap(link, 900) }
-    Column(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.White).padding(horizontal = 22.dp).padding(top = 40.dp, bottom = 26.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("Vpnify", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Blue, modifier = Modifier.weight(1f))
-            Box(Modifier.size(44.dp).clip(CircleShape).background(Tint).clickable(onClick = onBack), contentAlignment = Alignment.Center) {
-                Text("\u2039", fontSize = 26.sp, color = Blue, fontWeight = FontWeight.Bold)
+    Column(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.White)) {
+        ScreenBar(title = server.name, subtitle = "Share code", onBack = onBack)
+        Column(
+            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Spacer(Modifier.height(14.dp))
+            Box(Modifier.clip(RoundedCornerShape(24.dp)).background(Tint).padding(18.dp)) {
+                if (qr != null) Image(
+                    qr.asImageBitmap(), contentDescription = "QR code for this server",
+                    modifier = Modifier.size(262.dp).clip(RoundedCornerShape(14.dp)),
+                ) else LineIcon(Glyph.Qr, Faint, 120.dp, 3.dp)
             }
-        }
-        Spacer(Modifier.height(18.dp))
-        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(server.name, fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("Share code", fontSize = 15.sp, color = Muted)
-            Spacer(Modifier.height(16.dp))
-            if (qr != null) Image(
-                qr.asImageBitmap(), contentDescription = "QR code for this server",
-                modifier = Modifier.size(268.dp).clip(RoundedCornerShape(16.dp)),
-            )
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(18.dp))
             Text(
                 "Scan this with the other phone's camera, or screenshot it and send it.",
-                fontSize = 14.sp, color = Muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                fontSize = 15.sp, color = Muted, lineHeight = 21.sp,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                "Anyone with this code can use your server, so only share it with someone you trust.",
-                fontSize = 13.sp, color = Faint, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-            )
-        }
-        Spacer(Modifier.weight(1f))
-        SheetPrimary("Share server") {
-            val send = Intent(Intent.ACTION_SEND).apply {
-                type = "text/plain"
-                putExtra(Intent.EXTRA_TEXT, link)
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                LineIcon(Glyph.Shield, Faint, 16.dp, 1.6.dp)
+                Spacer(Modifier.width(7.dp))
+                Text("Anyone with this code can use your server.", fontSize = 13.sp, color = Faint)
             }
-            context.startActivity(Intent.createChooser(send, "Share server"))
+            Spacer(Modifier.height(20.dp))
         }
-        Spacer(Modifier.height(10.dp))
-        SheetButton("Copy link") {
-            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-            cm.setPrimaryClip(ClipData.newPlainText("Vpnify server", link))
+        Column(Modifier.padding(horizontal = 22.dp).padding(bottom = 22.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            PrimaryButton("Share server") {
+                val send = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, link)
+                }
+                context.startActivity(Intent.createChooser(send, "Share server"))
+            }
+            GhostButton("Copy link", Glyph.Copy) {
+                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                cm.setPrimaryClip(ClipData.newPlainText("Vpnify server", link))
+            }
+            GhostButton("Edit this server") { onEdit() }
         }
-        Spacer(Modifier.height(4.dp))
-        TextButton(onClick = onEdit, modifier = Modifier.fillMaxWidth()) { Text("Edit this server", color = Muted, fontSize = 14.sp) }
     }
-}
-
-@Composable
-private fun SheetPrimary(label: String, onClick: () -> Unit) {
-    Box(
-        Modifier.fillMaxWidth().height(60.dp).clip(RoundedCornerShape(20.dp)).background(Blue).clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) { Text(label, fontSize = 19.sp, fontWeight = FontWeight.Bold, color = androidx.compose.ui.graphics.Color.White) }
 }
 
 private fun qrBitmap(text: String, size: Int): Bitmap? = try {
