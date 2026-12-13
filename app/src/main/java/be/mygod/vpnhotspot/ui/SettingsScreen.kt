@@ -144,7 +144,13 @@ fun SettingsScreen(onBack: () -> Unit) {
             if (!valid) dnsError = if (v.contains(':')) "Only IPv4 is used" else "That is not an IPv4 address"
             else { val clean = v.ifEmpty { "8.8.8.8" }; AppSettings.dns = clean; dnsValue = clean; dnsOpen = false }
         })
-    if (themeOpen) ThemeScreen(theme, onPick = { theme = it; AppSettings.theme = it }, onClose = { themeOpen = false })
+    if (themeOpen) ThemeScreen(theme, onPick = { picked ->
+        // Both paths on purpose: the state change repaints everything at once, and the recreate rebuilds the whole
+        // activity against the new palette, so no screen, sheet, dialog or status bar can keep an old colour.
+        theme = picked
+        be.mygod.vpnhotspot.ui.theme.ThemeMode.mode = picked
+        context.findActivity()?.recreate()
+    }, onClose = { themeOpen = false })
     if (privacyOpen) InfoScreen("Privacy policy", listOf(
         "Vpnify collects nothing about you. There is no account, no analytics and no advertising.",
         "Your server link is stored on this phone only.",

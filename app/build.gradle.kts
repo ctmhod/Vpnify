@@ -16,8 +16,8 @@ android {
         applicationId = "app.vpnify"
         minSdk = 29
         targetSdk = 37
-        versionCode = 102200
-        versionName = "1.0.22"
+        versionCode = 102300
+        versionName = "1.0.23"
         ndk {
             abiFilters += listOf("arm64-v8a")
         }
@@ -56,6 +56,7 @@ android {
     lint.disable += "MissingTranslation"
     lint.checkReleaseBuilds = false
     lint.abortOnError = false
+    testOptions.unitTests.isIncludeAndroidResources = true
 }
 
 dependencies {
@@ -69,4 +70,10 @@ dependencies {
     implementation(libs.lifecycle.runtime.compose)
     implementation(libs.zxing.core)
     implementation(libs.timber)
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation("androidx.test:core:1.6.1")
+    testImplementation(platform(libs.compose.bom))
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
 }
