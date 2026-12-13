@@ -86,10 +86,6 @@ fun VpnScreen() {
     var screen by remember { mutableStateOf(Screen.Main) }
     var editing by remember { mutableStateOf<Int?>(null) }
     var pasteOpen by remember { mutableStateOf(false) }
-    var dnsValue by remember { mutableStateOf(AppSettings.dns) }
-    var dnsOpen by remember { mutableStateOf(false) }
-    var dnsDraft by remember { mutableStateOf(AppSettings.dns) }
-    var dnsError by remember { mutableStateOf<String?>(null) }
     var pingText by remember { mutableStateOf("") }
     var pinging by remember { mutableStateOf(false) }
     var pasteText by remember { mutableStateOf("") }
@@ -210,8 +206,6 @@ fun VpnScreen() {
             hasServer = current != null,
             pingText = pingText,
             pinging = pinging,
-            dnsText = dnsValue,
-            onDns = { dnsDraft = dnsValue; dnsError = null; dnsOpen = true },
             onPing = {
                 val server = current
                 if (server != null && !pinging) {
@@ -253,10 +247,9 @@ fun VpnScreen() {
                     Spacer(Modifier.height(12.dp))
                     HairLine()
                     Spacer(Modifier.height(4.dp))
-                    ListRow(Glyph.Qr, "Add a server", "Scan a code or paste a link") { screen = Screen.Add }
-                    ListRow(Glyph.Link, "Share this server", "QR code, share sheet or copy the link") {
-                        if (current != null) screen = Screen.Share
-                    }
+                    ListRow(Glyph.Qr, "Add a server", "Scan a code or paste a link", onClick = { screen = Screen.Add })
+                    ListRow(Glyph.Link, "Share this server", "QR code, share sheet or copy the link",
+                        onClick = { if (current != null) screen = Screen.Share })
                     Spacer(Modifier.height(12.dp))
                     Column(Modifier.padding(horizontal = 22.dp)) {
                         GhostButton("Done") { screen = Screen.Main }
@@ -269,16 +262,17 @@ fun VpnScreen() {
                 Column(Modifier.padding(bottom = 20.dp)) {
                     ScreenBar(title = "Add a server", subtitle = "Scan the code, or paste the link")
                     Spacer(Modifier.height(10.dp))
-                    ListRow(Glyph.Qr, "Scan QR code", "Point the camera at the code") {
+                    ListRow(Glyph.Qr, "Scan QR code", "Point the camera at the code", onClick = {
+                        // Nothing opens until he picks this row.
                         if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
                             screen = Screen.Scan
                         else cameraLauncher.launch(Manifest.permission.CAMERA)
-                    }
-                    ListRow(Glyph.Link, "Paste a link", "vless:// or vmess://") {
+                    })
+                    ListRow(Glyph.Link, "Paste a link", "vless:// or vmess://", onClick = {
                         pasteText = ""
                         pasteError = null
                         pasteOpen = true
-                    }
+                    })
                     Spacer(Modifier.height(14.dp))
                     Column(Modifier.padding(horizontal = 22.dp)) {
                         GhostButton("Cancel") { screen = Screen.Main }
@@ -307,42 +301,6 @@ fun VpnScreen() {
                 },
             )
         }
-    }
-
-    if (dnsOpen) {
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { dnsOpen = false },
-            containerColor = androidx.compose.ui.graphics.Color.White,
-            title = { Text("DNS server", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Ink) },
-            text = {
-                Column {
-                    OutlinedTextField(
-                        value = dnsDraft,
-                        onValueChange = { dnsDraft = it; dnsError = null },
-                        placeholder = { Text("8.8.8.8") },
-                        modifier = Modifier.fillMaxWidth(),
-                        isError = dnsError != null,
-                        supportingText = { Text(dnsError ?: "Used inside the tunnel. IPv4 or IPv6.") },
-                        singleLine = true,
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    val v = dnsDraft.trim()
-                    val ok = v.isEmpty() || isIpAddress(v)
-                    if (!ok) dnsError = "That is not an IPv4 or IPv6 address"
-                    else {
-                        val clean = v.ifEmpty { "8.8.8.8" }
-                        AppSettings.dns = clean
-                        dnsValue = clean
-                        dnsOpen = false
-                        if (connected) VpnEngine.setStatus("Reconnect to use the new DNS server")
-                    }
-                }) { Text("Save", color = Blue, fontWeight = FontWeight.Bold) }
-            },
-            dismissButton = { TextButton(onClick = { dnsOpen = false }) { Text("Cancel", color = Muted) } },
-        )
     }
 
     if (pasteOpen) {
@@ -391,8 +349,6 @@ private fun MainScreen(
     hasServer: Boolean,
     pingText: String,
     pinging: Boolean,
-    dnsText: String,
-    onDns: () -> Unit,
     onPing: () -> Unit,
     onCircle: () -> Unit,
     onSettings: () -> Unit,
@@ -455,13 +411,6 @@ private fun MainScreen(
                     else PowerGlyph(if (connected) androidx.compose.ui.graphics.Color.White else Blue)
                 }
             }
-        }
-        Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(onClick = onDns).padding(vertical = 8.dp),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("DNS \u00B7 $dnsText", fontSize = 13.sp, color = Faint)
         }
         if (connected) {
         Row(
