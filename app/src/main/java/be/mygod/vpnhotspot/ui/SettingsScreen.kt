@@ -149,7 +149,6 @@ fun SettingsScreen(onBack: () -> Unit) {
         // activity against the new palette, so no screen, sheet, dialog or status bar can keep an old colour.
         theme = picked
         be.mygod.vpnhotspot.ui.theme.ThemeMode.mode = picked
-        context.findActivity()?.recreate()
     }, onClose = { themeOpen = false })
     if (privacyOpen) InfoScreen("Privacy policy", listOf(
         "Vpnify collects nothing about you. There is no account, no analytics and no advertising.",

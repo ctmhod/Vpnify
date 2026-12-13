@@ -13,10 +13,13 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            LaunchedEffect(Unit) {
-                enableEdgeToEdge(
-                    statusBarStyle = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
-                    navigationBarStyle = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT))
+            // The system bars follow the app's own theme, not the phone's: the icons flip the moment the choice changes,
+            // so nothing outside Compose keeps a stale colour when Light or Dark is picked.
+            val dark = be.mygod.vpnhotspot.ui.theme.isDarkTheme()
+            LaunchedEffect(dark) {
+                val bar = if (dark) SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+                          else SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+                enableEdgeToEdge(statusBarStyle = bar, navigationBarStyle = bar)
             }
             VpnHotspotTheme { VpnScreen(); be.mygod.vpnhotspot.ui.AppUpdateHost() }
         }
