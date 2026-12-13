@@ -35,6 +35,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.CircularProgressIndicator
@@ -42,6 +43,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -84,6 +86,7 @@ fun VpnScreen() {
     val servers = links.map { XrayServer.parse(it) }
     val current = servers.getOrNull(selected)
     var screen by remember { mutableStateOf(Screen.Main) }
+    var confirmDelete by remember { mutableStateOf<Int?>(null) }
     var editing by remember { mutableStateOf<Int?>(null) }
     var pasteOpen by remember { mutableStateOf(false) }
     var pingText by remember { mutableStateOf("") }
@@ -110,6 +113,21 @@ fun VpnScreen() {
         selected = pick.coerceIn(0, (list.size - 1).coerceAtLeast(0))
         XrayController.saveLinks(list)
         XrayController.selected = selected
+    }
+    /** Removes one server. If it was the one in use, the VPN is stopped and the first remaining server takes over. */
+    fun deleteLink(index: Int) {
+        if (index !in links.indices) return
+        val wasInUse = index == selected
+        val list = links.toMutableList().also { it.removeAt(index) }
+        if (editing == index) editing = null
+        if (wasInUse && connected) scope.launch { VpnEngine.disconnect() }
+        val pick = when {
+            list.isEmpty() -> 0
+            wasInUse -> 0
+            index < selected -> selected - 1
+            else -> selected
+        }
+        save(list, pick)
     }
     fun addLink(link: String) {
         if (XrayServer.parse(link) == null) return
@@ -226,6 +244,18 @@ fun VpnScreen() {
                 }
             },
         )
+        confirmDelete?.let { index ->
+            val victim = servers.getOrNull(index)
+            AlertDialog(
+                onDismissRequest = { confirmDelete = null },
+                title = { Text("Delete server?") },
+                text = { Text("${victim?.name ?: "This server"} will be removed from Vpnify. You can add it again by pasting its link.") },
+                confirmButton = {
+                    TextButton(onClick = { deleteLink(index); confirmDelete = null }) { Text("Delete", color = Danger) }
+                },
+                dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text("Cancel") } },
+            )
+        }
         if (screen == Screen.Servers) {
             Scrim(onDismiss = { screen = Screen.Main }) {
                 Column(Modifier.padding(bottom = 20.dp)) {
@@ -242,6 +272,7 @@ fun VpnScreen() {
                             selectedNow = i == selected,
                             onClick = { save(links, i); screen = Screen.Main },
                             onEdit = { editing = i },
+                            onDelete = { confirmDelete = i },
                         )
                     }
                     Spacer(Modifier.height(12.dp))
@@ -469,7 +500,7 @@ private fun Scrim(onDismiss: () -> Unit, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun ServerRow(name: String, note: String, selectedNow: Boolean, onClick: () -> Unit, onEdit: () -> Unit) {
+private fun ServerRow(name: String, note: String, selectedNow: Boolean, onClick: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 14.dp).padding(vertical = 4.dp)
             .clip(RoundedCornerShape(18.dp))
@@ -494,6 +525,12 @@ private fun ServerRow(name: String, note: String, selectedNow: Boolean, onClick:
                 .clickable(onClick = onEdit),
             contentAlignment = Alignment.Center,
         ) { Icon(Icons.Filled.Edit, contentDescription = "Edit this server", tint = Blue, modifier = Modifier.size(19.dp)) }
+        Spacer(Modifier.width(6.dp))
+        Box(
+            Modifier.size(42.dp).clip(CircleShape).background(androidx.compose.ui.graphics.Color.White)
+                .clickable(onClick = onDelete),
+            contentAlignment = Alignment.Center,
+        ) { Icon(Icons.Filled.Delete, contentDescription = "Delete this server", tint = Danger, modifier = Modifier.size(19.dp)) }
     }
 }
 

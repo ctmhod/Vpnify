@@ -12,8 +12,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -114,57 +121,109 @@ fun SettingsScreen(onBack: () -> Unit) {
         })
         Spacer(Modifier.height(26.dp))
     }
-    if (dnsOpen) AlertDialog(
-        onDismissRequest = { dnsOpen = false },
-        containerColor = Color.White,
-        title = { Text("DNS server", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Ink) },
-        text = {
-            androidx.compose.material3.OutlinedTextField(
-                value = dnsDraft,
-                onValueChange = { dnsDraft = it; dnsError = null },
-                placeholder = { Text("8.8.8.8") },
-                modifier = Modifier.fillMaxWidth(),
-                isError = dnsError != null,
-                supportingText = { Text(dnsError ?: "IPv4 or IPv6. Empty goes back to 8.8.8.8.") },
-                singleLine = true,
-            )
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                val v = dnsDraft.trim()
-                val valid = v.isEmpty() || (if (v.contains(':')) v.matches(Regex("^[0-9A-Fa-f:]{2,45}$")) && v.count { it == ':' } >= 2
-                    else v.split('.').size == 4 && v.split('.').all { p -> p.isNotEmpty() && p.length <= 3 && p.all { it.isDigit() } && p.toInt() in 0..255 })
-                if (!valid) dnsError = "That is not an IPv4 or IPv6 address"
-                else { val clean = v.ifEmpty { "8.8.8.8" }; AppSettings.dns = clean; dnsValue = clean; dnsOpen = false }
-            }) { Text("Save", color = Blue, fontWeight = FontWeight.Bold) }
-        },
-        dismissButton = { TextButton(onClick = { dnsOpen = false }) { Text("Cancel", color = Muted) } },
-    )
-    if (themeOpen) AlertDialog(
-        onDismissRequest = { themeOpen = false },
-        containerColor = Color.White,
-        title = { Text("Theme", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Ink) },
-        text = {
-            Column {
-                listOf("System", "Light", "Dark").forEachIndexed { i, label ->
-                    Row(
-                        Modifier.fillMaxWidth().clickable { theme = i; AppSettings.theme = i; themeOpen = false }
-                            .padding(vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        androidx.compose.material3.RadioButton(
-                            selected = theme == i,
-                            onClick = { theme = i; AppSettings.theme = i; themeOpen = false },
-                            colors = androidx.compose.material3.RadioButtonDefaults.colors(selectedColor = Blue),
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(label, fontSize = 17.sp, color = Ink)
-                    }
+    if (dnsOpen) DnsScreen(dnsDraft, dnsError, onDraft = { dnsDraft = it; dnsError = null },
+        onClose = { dnsOpen = false },
+        onSave = {
+            val v = dnsDraft.trim()
+            // IPv4 only: the tunnel carries no IPv6, so an IPv6 resolver here would never be used.
+            val valid = v.isEmpty() || (v.split('.').size == 4 && v.split('.').all { p -> p.isNotEmpty() && p.length <= 3 && p.all { it.isDigit() } && p.toInt() in 0..255 })
+            if (!valid) dnsError = if (v.contains(':')) "Only IPv4 is used" else "That is not an IPv4 address"
+            else { val clean = v.ifEmpty { "8.8.8.8" }; AppSettings.dns = clean; dnsValue = clean; dnsOpen = false }
+        })
+    if (themeOpen) ThemeScreen(theme, onPick = { theme = it; AppSettings.theme = it }, onClose = { themeOpen = false })
+}
+
+
+/** One shape and one height for everything on these two screens, the same as the Edit server screen. */
+private val SheetShape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp)
+private val SheetFieldHeight = 52.dp
+
+/** The Settings header shape: round back button, bold title, 22dp side margins. */
+@Composable
+private fun SheetBar(title: String, onBack: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 22.dp).padding(top = 40.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        androidx.compose.foundation.layout.Box(
+            Modifier.height(44.dp).width(44.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Tint)
+                .clickable(onClick = onBack),
+            contentAlignment = Alignment.Center,
+        ) { androidx.compose.material3.Icon(Icons.Filled.ArrowBack,
+            contentDescription = "Back", tint = Blue, modifier = Modifier.height(22.dp).width(22.dp)) }
+        Spacer(Modifier.width(14.dp))
+        Text(title, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Ink, maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+    }
+}
+
+/** DNS server: one field, one Save. Same validation and the same empty-means-8.8.8.8 rule as before. */
+@Composable
+private fun DnsScreen(draft: String, error: String?, onDraft: (String) -> Unit, onClose: () -> Unit, onSave: () -> Unit) {
+    androidx.compose.ui.window.Dialog(onDismissRequest = onClose,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        androidx.compose.material3.Surface(Modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+                SheetBar("DNS server", onClose)
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 22.dp).padding(top = 6.dp)) {
+                    Text("Server", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Muted,
+                        modifier = Modifier.padding(start = 4.dp, bottom = 7.dp))
+                    androidx.compose.foundation.text.BasicTextField(
+                        value = draft,
+                        onValueChange = onDraft,
+                        singleLine = true,
+                        textStyle = androidx.compose.ui.text.TextStyle(fontSize = 16.sp, color = Ink),
+                        cursorBrush = androidx.compose.ui.graphics.SolidColor(Blue),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = SheetFieldHeight).clip(SheetShape)
+                            .background(if (error != null) Color(0xFFFDECEA) else Tint),
+                        decorationBox = { inner -> androidx.compose.foundation.layout.Box(
+                            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 15.dp),
+                            contentAlignment = Alignment.CenterStart) { inner() } },
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Text(error ?: "A fast public DNS such as 8.8.8.8 or 1.1.1.1 usually works well.", fontSize = 12.sp,
+                        color = if (error != null) Danger else Muted, lineHeight = 18.sp,
+                        modifier = Modifier.padding(start = 4.dp))
+                }
+                Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp).padding(bottom = 18.dp, top = 4.dp)) {
+                    PrimaryButton("Save", onClick = onSave)
                 }
             }
-        },
-        confirmButton = { TextButton(onClick = { themeOpen = false }) { Text("Close", color = Blue) } },
-    )
+        }
+    }
+}
+
+/** Theme: the three choices as full-width rows, the one in use marked with a blue tick. Picking one applies it at once. */
+@Composable
+private fun ThemeScreen(current: Int, onPick: (Int) -> Unit, onClose: () -> Unit) {
+    androidx.compose.ui.window.Dialog(onDismissRequest = onClose,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        androidx.compose.material3.Surface(Modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+                SheetBar("Theme", onClose)
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 22.dp).padding(top = 6.dp),
+                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
+                    listOf("System", "Light", "Dark").forEachIndexed { i, label ->
+                        val chosen = current == i
+                        Row(
+                            Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(SheetShape)
+                                .background(if (chosen) Color(0xFFEBF2FE) else Tint)
+                                .clickable { onPick(i) }.padding(horizontal = 18.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(label, fontSize = 17.sp, fontWeight = if (chosen) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (chosen) Blue else Ink, modifier = Modifier.weight(1f))
+                            if (chosen) androidx.compose.material3.Icon(Icons.Filled.Check,
+                                contentDescription = "Selected", tint = Blue, modifier = Modifier.height(20.dp).width(20.dp))
+                        }
+                    }
+                }
+                Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp).padding(bottom = 18.dp, top = 4.dp)) {
+                    PrimaryButton("Done", onClick = onClose)
+                }
+            }
+        }
+    }
 }
 
 /** The Activity behind a Compose context, or null when there is none. */

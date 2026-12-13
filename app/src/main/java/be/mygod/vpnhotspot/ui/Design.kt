@@ -41,6 +41,8 @@ import androidx.compose.ui.unit.sp
 internal val Blue = Color(0xFF1F6FEB)
 internal val Ink = Color(0xFF0F1F3A)
 internal val Muted = Color(0xFF6B7A93)
+/** Destructive actions only: the bin on a server row, the Delete button in its confirmation. */
+internal val Danger = Color(0xFFD93025)
 internal val Faint = Color(0xFF96A3B8)
 internal val Tint = Color(0xFFF3F8FF)
 internal val TintLine = Color(0xFFE1ECFC)
