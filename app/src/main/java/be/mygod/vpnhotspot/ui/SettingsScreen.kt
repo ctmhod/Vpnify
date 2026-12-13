@@ -110,7 +110,7 @@ fun SettingsScreen(onBack: () -> Unit) {
         ListRow(Glyph.Code, "Source code", "github.com/ctmhod/Vpnify", onClick = { open("https://github.com/ctmhod/Vpnify") })
         ListRow(Glyph.Flag, "Report an issue", "github.com/ctmhod/Vpnify/issues", onClick = { open("https://github.com/ctmhod/Vpnify/issues") })
         ListRow(Glyph.Mail, "Contact developer", "@ctmhod on Telegram", onClick = { open("https://t.me/ctmhod") })
-        ListRow(Glyph.Link, "Share the app", "Send the download link", onClick = {
+        ListRow(Glyph.Share, "Share the app", "Send the download link", onClick = {
             // Short English description plus the download page, never the repository.
             val text = "Vpnify - a simple VPN app for Android. Paste your server link, tap connect.\n" +
                 "Download: https://ctmhod.github.io/Vpnify/"

@@ -51,7 +51,7 @@ internal val Green = Color(0xFF2FBF71)
 internal val Hair = Color(0xFFE8EEF7)
 
 /** Line icons drawn by hand, so every screen uses the same set and the same stroke. */
-enum class Glyph { Qr, Link, Copy, Theme, Download, Code, Flag, Mail, Info, Shield, Bolt }
+enum class Glyph { Qr, Link, Copy, Theme, Download, Code, Flag, Mail, Info, Shield, Bolt, Share }
 
 @Composable
 internal fun LineIcon(kind: Glyph, tint: Color = Blue, size: Dp = 24.dp, stroke: Dp = 1.8.dp) {
@@ -120,6 +120,18 @@ internal fun LineIcon(kind: Glyph, tint: Color = Blue, size: Dp = 24.dp, stroke:
                     lineTo(s * 0.42f, s * 0.90f); lineTo(s * 0.72f, s * 0.44f); lineTo(s * 0.52f, s * 0.44f); close()
                 }
                 drawPath(p, tint)
+            }
+            Glyph.Share -> {
+                // The standard Android share mark: one node on the right joined to two on the left.
+                val r = s * 0.10f
+                val top = Offset(s * 0.78f, s * 0.22f)
+                val mid = Offset(s * 0.22f, s * 0.50f)
+                val bot = Offset(s * 0.78f, s * 0.78f)
+                line(mid.x, mid.y, top.x, top.y)
+                line(mid.x, mid.y, bot.x, bot.y)
+                drawCircle(tint, radius = r, center = top, style = Stroke(w))
+                drawCircle(tint, radius = r, center = bot, style = Stroke(w))
+                drawCircle(tint, radius = r, center = mid, style = Stroke(w))
             }
             Glyph.Shield -> {
                 val p = Path().apply {
