@@ -16,8 +16,8 @@ android {
         applicationId = "app.vpnify"
         minSdk = 29
         targetSdk = 37
-        versionCode = 10900
-        versionName = "1.0.9"
+        versionCode = 101000
+        versionName = "1.0.10"
         ndk {
             abiFilters += listOf("arm64-v8a")
         }
