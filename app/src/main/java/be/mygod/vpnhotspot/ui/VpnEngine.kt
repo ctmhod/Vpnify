@@ -173,11 +173,29 @@ object VpnEngine {
             val cm = app.getSystemService(ConnectivityManager::class.java)
             val cb = object : ConnectivityManager.NetworkCallback() {
                 override fun onAvailable(network: Network) {
-                    if (_connected.value && PhoneVpnService.instance?.isUp() != true) {
+                    // A new network while the tunnel is up: re-point the live interface and keep it.
+                    if (_connected.value && PhoneVpnService.instance?.isUp() == true) {
+                        PhoneVpnService.instance?.useNetwork(network)
+                        return
+                    }
+                    if (_connected.value) {
                         val server = lastServer ?: return
                         // connect() itself refuses when an attempt is already running, so this can never
                         // become a second concurrent engine start.
                         Thread { runBlocking { connect(server) } }.start()
+                    }
+                }
+
+                override fun onLost(network: Network) {
+                    // The network we were using went away. Do not tear anything down: the supervisor
+                    // rebuilds only if the tunnel really stopped, and the next onAvailable re-points it.
+                    XrayController.appendLog("Network lost; waiting for the next one")
+                }
+
+                override fun onCapabilitiesChanged(network: Network, caps: android.net.NetworkCapabilities) {
+                    if (_connected.value && PhoneVpnService.instance?.isUp() == true &&
+                        caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)) {
+                        PhoneVpnService.instance?.useNetwork(network)
                     }
                 }
             }

@@ -86,6 +86,10 @@ fun VpnScreen() {
     var screen by remember { mutableStateOf(Screen.Main) }
     var editing by remember { mutableStateOf<Int?>(null) }
     var pasteOpen by remember { mutableStateOf(false) }
+    var dnsValue by remember { mutableStateOf(AppSettings.dns) }
+    var dnsOpen by remember { mutableStateOf(false) }
+    var dnsDraft by remember { mutableStateOf(AppSettings.dns) }
+    var dnsError by remember { mutableStateOf<String?>(null) }
     var pingText by remember { mutableStateOf("") }
     var pinging by remember { mutableStateOf(false) }
     var pasteText by remember { mutableStateOf("") }
@@ -192,6 +196,8 @@ fun VpnScreen() {
             onEdit = { if (current != null) editing = selected },
             pingText = pingText,
             pinging = pinging,
+            dnsText = dnsValue,
+            onDns = { dnsDraft = dnsValue; dnsError = null; dnsOpen = true },
             onPing = {
                 val server = current
                 if (server != null && !pinging) {
@@ -289,6 +295,42 @@ fun VpnScreen() {
         }
     }
 
+    if (dnsOpen) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { dnsOpen = false },
+            containerColor = androidx.compose.ui.graphics.Color.White,
+            title = { Text("DNS server", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Ink) },
+            text = {
+                Column {
+                    OutlinedTextField(
+                        value = dnsDraft,
+                        onValueChange = { dnsDraft = it; dnsError = null },
+                        placeholder = { Text("8.8.8.8") },
+                        modifier = Modifier.fillMaxWidth(),
+                        isError = dnsError != null,
+                        supportingText = { Text(dnsError ?: "Used inside the tunnel. IPv4 or IPv6.") },
+                        singleLine = true,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val v = dnsDraft.trim()
+                    val ok = v.isEmpty() || isIpAddress(v)
+                    if (!ok) dnsError = "That is not an IPv4 or IPv6 address"
+                    else {
+                        val clean = v.ifEmpty { "8.8.8.8" }
+                        AppSettings.dns = clean
+                        dnsValue = clean
+                        dnsOpen = false
+                        if (connected) VpnEngine.setStatus("Reconnect to use the new DNS server")
+                    }
+                }) { Text("Save", color = Blue, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = { TextButton(onClick = { dnsOpen = false }) { Text("Cancel", color = Muted) } },
+        )
+    }
+
     if (pasteOpen) {
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { pasteOpen = false },
@@ -334,6 +376,8 @@ private fun MainScreen(
     onEdit: () -> Unit,
     pingText: String,
     pinging: Boolean,
+    dnsText: String,
+    onDns: () -> Unit,
     onPing: () -> Unit,
     onCircle: () -> Unit,
     onSettings: () -> Unit,
@@ -396,6 +440,13 @@ private fun MainScreen(
                     else PowerGlyph(if (connected) androidx.compose.ui.graphics.Color.White else Blue)
                 }
             }
+        }
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(onClick = onDns).padding(vertical = 8.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("DNS \u00B7 $dnsText", fontSize = 13.sp, color = Faint)
         }
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(onClick = onPing).padding(vertical = 10.dp),
@@ -541,3 +592,11 @@ private fun qrBitmap(text: String, size: Int): Bitmap? = try {
     bmp
 } catch (_: Throwable) { null }
 
+
+/** True for a dotted IPv4 address or anything that looks like an IPv6 address. */
+private fun isIpAddress(text: String): Boolean {
+    if (text.contains(':')) return text.matches(Regex("^[0-9A-Fa-f:]{2,45}$")) && text.count { it == ':' } >= 2
+    val parts = text.split('.')
+    if (parts.size != 4) return false
+    return parts.all { p -> p.isNotEmpty() && p.length <= 3 && p.all { it.isDigit() } && p.toInt() in 0..255 }
+}

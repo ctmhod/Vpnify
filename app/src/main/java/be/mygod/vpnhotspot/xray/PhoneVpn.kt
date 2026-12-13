@@ -214,6 +214,16 @@ class PhoneVpnService : VpnService() {
 
     fun isUp() = tun != null
 
+    /** Hand the live interface to a new network instead of tearing it down: open connections survive a handover. */
+    fun useNetwork(network: android.net.Network?) {
+        try {
+            setUnderlyingNetworks(if (network == null) null else arrayOf(network))
+            XrayController.appendLog("Network changed: the VPN was re-pointed, not rebuilt")
+        } catch (e: Throwable) {
+            XrayController.appendLog("Could not re-point the VPN: ${e.javaClass.simpleName}")
+        }
+    }
+
     /** Stops the tunnel and removes the VPN interface for sure, even if the helper library is slow to stop. */
     fun shutdown() {
         stopTunnel()
@@ -237,9 +247,11 @@ class PhoneVpnService : VpnService() {
 
     private fun startTunnel(port: Int, allowList: Boolean) {
         stopTunnel()
-        val b = Builder().setSession("Routify").setMtu(1500)
+        val b = Builder().setSession("Vpnify").setMtu(1400)
             .addAddress("198.18.0.1", 32).addAddress("fc00::1", 128)
             .addDnsServer("198.18.0.2")
+            // A second, real resolver so a hiccup in the in-tunnel one does not look like "connected, no internet".
+            .also { bld -> runCatching { bld.addDnsServer(be.mygod.vpnhotspot.ui.AppSettings.dns.ifBlank { "8.8.8.8" }) } }
         if (allowList) {
             // Root mode: the sharing Xray runs as root, and root is not an app, so a list of apps keeps it out of the VPN
             // (otherwise hotspot traffic would be wrapped twice). Every installed app except Routify goes through the VPN.
@@ -258,7 +270,7 @@ class PhoneVpnService : VpnService() {
         val cfg = File(getDir("xray", MODE_PRIVATE), "tun.yml")
         cfg.writeText("""
             tunnel:
-              mtu: 1500
+              mtu: 1400
               ipv4: 198.18.0.1
               ipv6: 'fc00::1'
             socks5:

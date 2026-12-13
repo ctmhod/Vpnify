@@ -11,6 +11,11 @@ object AppSettings {
         get() = p.getBoolean("auto_connect", false)
         set(v) = p.edit().putBoolean("auto_connect", v).apply()
 
+    /** Resolver handed to the tunnel. Empty falls back to 8.8.8.8. */
+    var dns: String
+        get() = p.getString("dns", "8.8.8.8") ?: "8.8.8.8"
+        set(v) = p.edit().putString("dns", v).apply()
+
     /** 0 = System, 1 = Light, 2 = Dark. */
     var theme: Int
         get() = p.getInt("theme", 0)
