@@ -1,0 +1,139 @@
+package be.mygod.vpnhotspot.ui
+
+import android.net.TrafficStats
+import be.mygod.vpnhotspot.xray.HealthGate
+import be.mygod.vpnhotspot.xray.PhoneVpn
+import be.mygod.vpnhotspot.xray.PhoneVpnService
+import be.mygod.vpnhotspot.xray.XrayController
+import be.mygod.vpnhotspot.xray.XrayServer
+import be.mygod.vpnhotspot.xray.XrayService
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.withContext
+
+/**
+ * Connect and disconnect for this device. It uses Routify's own VPN path, in the same order:
+ * start the Xray engine for this phone, test the server through it, then put the phone on the VPN
+ * through [PhoneVpnService], with [XrayService] keeping it alive in the background.
+ */
+object VpnEngine {
+    private val _connected = MutableStateFlow(false)
+    val connected: StateFlow<Boolean> get() = _connected
+    private val _busy = MutableStateFlow(false)
+    val busy: StateFlow<Boolean> get() = _busy
+    private val _status = MutableStateFlow("")
+    val status: StateFlow<String> get() = _status
+
+    fun setStatus(text: String) { _status.value = text }
+
+    @Volatile private var port = -1
+    @Volatile private var watcher: Thread? = null
+
+    suspend fun connect(server: XrayServer): Boolean {
+        _busy.value = true
+        try {
+            _status.value = "Connecting..."
+            // Same pre-check Routify does before connecting: a server whose TLS name is wrong gets its certificate
+            // pinned first, and the saved link is updated the same way.
+            val fixed = try {
+                XrayController.autoFix(server).also { if (it != server) XrayController.saveLinks(
+                    XrayController.savedLinks().map { l -> if (l == server.toLink()) it.toLink() else l }) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                XrayController.appendLog("Pre-check: ${e.javaClass.simpleName}")
+                server
+            }
+            val p = XrayController.startPhoneEngine(fixed)
+            if (p == null) {
+                _status.value = "The engine did not start. See the error log."
+                return false
+            }
+            val bad = withContext(Dispatchers.IO) { PhoneVpn.serverCheck(p) }
+            if (bad.isNotEmpty()) {
+                XrayController.stopPhoneEngine()
+                XrayController.appendLog("Not connected: $bad. ${XrayController.logExcerpt("phone.log")}")
+                _status.value = "The server did not answer: $bad"
+                return false
+            }
+            port = p
+            PhoneVpn.setStatus("")
+            PhoneVpn.begin(p, false)
+            // The VPN interface is created by the service; give it a moment, then believe only what it says.
+            kotlinx.coroutines.delay(1500)
+            if (PhoneVpnService.instance?.isUp() != true) {
+                _status.value = PhoneVpn.status.value.ifBlank { "Android did not bring the VPN up." }
+                try { XrayController.stopPhoneEngine() } catch (_: Throwable) { }
+                return false
+            }
+            try { XrayService.start() } catch (e: Throwable) {
+                XrayController.appendLog("Background notification: ${e.javaClass.simpleName}")
+            }
+            _connected.value = true
+            _status.value = "Connected"
+            startWatcher(p)
+            return true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            XrayController.appendLog("Connect failed: ${e.javaClass.simpleName} ${e.message}")
+            _status.value = "Connect failed (${e.javaClass.simpleName})"
+            return false
+        } finally {
+            _busy.value = false
+        }
+    }
+
+    suspend fun disconnect() {
+        _busy.value = true
+        try {
+            _connected.value = false
+            try { PhoneVpn.stop() } catch (_: Throwable) { }
+            try { XrayController.stopPhoneEngine() } catch (_: Throwable) { }
+            try { XrayService.stop() } catch (_: Throwable) { }
+            _status.value = ""
+        } finally {
+            _busy.value = false
+        }
+    }
+
+    /** Bytes this phone has moved, or -1 when Android does not report it. */
+    private fun totalMoved(): Long = try {
+        val rx = TrafficStats.getTotalRxBytes()
+        val tx = TrafficStats.getTotalTxBytes()
+        if (rx < 0 || tx < 0) -1L else rx + tx
+    } catch (_: Throwable) { -1L }
+
+    /**
+     * The same check Routify runs while connected: every 30 seconds a small request through the tunnel, and a server
+     * that has stopped answering twice takes this device off the VPN so the normal connection works again.
+     */
+    private fun startWatcher(p: Int) {
+        if (watcher?.isAlive == true) return
+        val thread = Thread {
+            var last = totalMoved()
+            var tick = 0
+            try {
+                while (_connected.value) {
+                    Thread.sleep(10_000)
+                    if (!_connected.value) break
+                    val now = totalMoved()
+                    val moved = if (last < 0 || now < 0) -1L else now - last
+                    last = now
+                    if (PhoneVpnService.instance?.isUp() != true) {
+                        _connected.value = false
+                        _status.value = PhoneVpn.status.value.ifBlank { "The VPN stopped." }
+                        break
+                    }
+                    if (++tick % 3 == 0) PhoneVpn.failover(moved >= HealthGate.DEFAULT_BUSY_BYTES)
+                }
+            } catch (_: Throwable) { }
+        }
+        thread.isDaemon = true
+        thread.name = "vpnify-watch"
+        thread.start()
+        watcher = thread
+    }
+}
