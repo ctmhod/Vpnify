@@ -85,8 +85,8 @@ object ThemeMode {
     const val DARK = 1
     const val LIGHT = 2
     var mode: Int
-        get() = app.pref.getInt(KEY, AUTO)
-        set(value) = app.pref.edit().putInt(KEY, value).apply()
+        get() = be.mygod.vpnhotspot.ui.AppSettings.theme
+        set(value) { be.mygod.vpnhotspot.ui.AppSettings.theme = value }
 }
 
 @Composable
@@ -120,7 +120,7 @@ private val BrandShapes = Shapes(
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 fun VpnHotspotTheme(dynamicColor: Boolean = false, content: @Composable () -> Unit) {
     MaterialTheme(
-        colorScheme = LightColors,
+        colorScheme = if (isDarkTheme()) BrandColors else LightColors,
         shapes = BrandShapes,
         motionScheme = MotionScheme.expressive(),
         content = content,

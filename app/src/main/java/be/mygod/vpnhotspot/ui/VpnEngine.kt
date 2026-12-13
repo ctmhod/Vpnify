@@ -1,6 +1,9 @@
 package be.mygod.vpnhotspot.ui
 
+import android.net.ConnectivityManager
+import android.net.Network
 import android.net.TrafficStats
+import be.mygod.vpnhotspot.App.Companion.app
 import be.mygod.vpnhotspot.xray.HealthGate
 import be.mygod.vpnhotspot.xray.PhoneVpn
 import be.mygod.vpnhotspot.xray.PhoneVpnService
@@ -11,6 +14,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 
 /**
@@ -30,6 +34,10 @@ object VpnEngine {
 
     @Volatile private var port = -1
     @Volatile private var watcher: Thread? = null
+    @Volatile private var lastServer: XrayServer? = null
+    @Volatile private var supervisor: Thread? = null
+    @Volatile private var netCallback: ConnectivityManager.NetworkCallback? = null
+    @Volatile private var backoffMs = 2_000L
 
     suspend fun connect(server: XrayServer): Boolean {
         _busy.value = true
@@ -71,9 +79,11 @@ object VpnEngine {
             try { XrayService.start() } catch (e: Throwable) {
                 XrayController.appendLog("Background notification: ${e.javaClass.simpleName}")
             }
+            lastServer = fixed
             _connected.value = true
             _status.value = "Connected"
             startWatcher(p)
+            startSupervisor()
             return true
         } catch (e: CancellationException) {
             throw e
@@ -97,6 +107,50 @@ object VpnEngine {
         } finally {
             _busy.value = false
         }
+    }
+
+    /**
+     * Keeps the tunnel alive on its own: while the user wants to be connected, a tunnel that has gone away is
+     * rebuilt, with growing delays so a dead server is not hammered, and a change of network triggers an immediate try.
+     * Runs next to [XrayService], which is a foreground service, so it survives the app being backgrounded or swiped away.
+     */
+    private fun startSupervisor() {
+        if (supervisor?.isAlive != true) {
+            val thread = Thread {
+                while (true) {
+                    try {
+                        Thread.sleep(5_000)
+                    } catch (_: Throwable) {
+                        return@Thread
+                    }
+                    if (!_connected.value) { backoffMs = 2_000; continue }
+                    if (PhoneVpnService.instance?.isUp() == true) { backoffMs = 2_000; continue }
+                    val server = lastServer ?: continue
+                    val ok = runBlocking { connect(server) }
+                    if (!ok) {
+                        try { Thread.sleep(backoffMs) } catch (_: Throwable) { return@Thread }
+                        backoffMs = (backoffMs * 2).coerceAtMost(60_000L)
+                    }
+                }
+            }
+            thread.isDaemon = true
+            thread.name = "vpnify-supervisor"
+            thread.start()
+            supervisor = thread
+        }
+        if (netCallback == null) try {
+            val cm = app.getSystemService(ConnectivityManager::class.java)
+            val cb = object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) {
+                    if (_connected.value && PhoneVpnService.instance?.isUp() != true) {
+                        val server = lastServer ?: return
+                        Thread { runBlocking { connect(server) } }.start()
+                    }
+                }
+            }
+            cm.registerDefaultNetworkCallback(cb)
+            netCallback = cb
+        } catch (_: Throwable) { }
     }
 
     /** Bytes this phone has moved, or -1 when Android does not report it. */

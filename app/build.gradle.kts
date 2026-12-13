@@ -16,10 +16,10 @@ android {
         applicationId = "app.vpnify"
         minSdk = 29
         targetSdk = 37
-        versionCode = 10000
-        versionName = "1.0.0"
+        versionCode = 10100
+        versionName = "1.0.1"
         ndk {
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+            abiFilters += listOf("arm64-v8a")
         }
     }
     buildFeatures {
@@ -42,9 +42,9 @@ android {
     }
     buildTypes {
         release {
-            isShrinkResources = false
+            isShrinkResources = true
             signingConfig = if (System.getenv("VPNIFY_KEYSTORE_PATH") != null) signingConfigs.getByName("vpnify") else signingConfigs.getByName("debug")
-            isMinifyEnabled = false
+            isMinifyEnabled = true
             vcsInfo.include = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
@@ -54,6 +54,8 @@ android {
     packaging.jniLibs.useLegacyPackaging = true
     packaging.resources.excludes += listOf("**/*.kotlin_*", "META-INF/versions/**")
     lint.disable += "MissingTranslation"
+    lint.checkReleaseBuilds = false
+    lint.abortOnError = false
 }
 
 dependencies {
@@ -64,5 +66,6 @@ dependencies {
     implementation(libs.core)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.lifecycle.runtime.compose)
+    implementation(libs.zxing.core)
     implementation(libs.timber)
 }

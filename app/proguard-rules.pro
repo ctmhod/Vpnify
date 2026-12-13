@@ -27,3 +27,6 @@
 #-renamesourcefileattribute SourceFile
 
 -keep class hev.htproxy.** { *; }
+
+# Shrinking is what makes the APK small; skipping the optimizer keeps the build quick on one core.
+-dontoptimize
