@@ -34,7 +34,7 @@ class XrayService : Service() {
   .build()
         if (Build.VERSION.SDK_INT >= 34) startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         else startForeground(ID, n)
-        return START_NOT_STICKY
+        return START_STICKY
     }
 
     companion object {

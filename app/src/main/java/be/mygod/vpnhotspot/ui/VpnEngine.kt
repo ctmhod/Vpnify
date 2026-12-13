@@ -11,6 +11,12 @@ import be.mygod.vpnhotspot.xray.XrayController
 import be.mygod.vpnhotspot.xray.XrayServer
 import be.mygod.vpnhotspot.xray.XrayService
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -35,7 +41,9 @@ object VpnEngine {
     @Volatile private var port = -1
     @Volatile private var watcher: Thread? = null
     @Volatile private var lastServer: XrayServer? = null
-    @Volatile private var supervisor: Thread? = null
+    /** One dispatcher for the whole connect path, so no bare threads race the UI. */
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var supervisorJob: Job? = null
     @Volatile private var netCallback: ConnectivityManager.NetworkCallback? = null
     @Volatile private var backoffMs = 2_000L
     /** Only one connect attempt may be in flight, whatever asks for it. */
@@ -131,18 +139,14 @@ object VpnEngine {
      * Runs next to [XrayService], which is a foreground service, so it survives the app being backgrounded or swiped away.
      */
     private fun startSupervisor() {
-        if (supervisor?.isAlive != true) {
-            val thread = Thread {
-                while (true) {
-                    try {
-                        Thread.sleep(5_000)
-                    } catch (_: Throwable) {
-                        return@Thread
-                    }
+        if (supervisorJob?.isActive != true) {
+            supervisorJob = scope.launch {
+                while (isActive) {
+                    delay(5_000)
                     if (!_connected.value) { backoffMs = 2_000; failedTries = 0; continue }
                     if (PhoneVpnService.instance?.isUp() == true) { backoffMs = 2_000; failedTries = 0; continue }
                     val server = lastServer ?: continue
-                    val ok = runBlocking { connect(server) }
+                    val ok = connect(server)
                     if (ok) {
                         backoffMs = 2_000
                         failedTries = 0
@@ -151,8 +155,6 @@ object VpnEngine {
                     if (attemptSkipped) continue // someone else is already trying
                     failedTries++
                     if (failedTries >= MAX_TRIES) {
-                        // Stop trying and say so, instead of retrying a dead server for ever behind a screen
-                        // that still says connected.
                         _connected.value = false
                         _status.value = "Cannot reach the server. Check the server or the network, then tap Connect."
                         try { XrayController.stopPhoneEngine() } catch (_: Throwable) { }
@@ -160,14 +162,10 @@ object VpnEngine {
                         backoffMs = 2_000
                         continue
                     }
-                    try { Thread.sleep(backoffMs) } catch (_: Throwable) { return@Thread }
+                    delay(backoffMs)
                     backoffMs = (backoffMs * 2).coerceAtMost(30_000L)
                 }
             }
-            thread.isDaemon = true
-            thread.name = "vpnify-supervisor"
-            thread.start()
-            supervisor = thread
         }
         if (netCallback == null) try {
             val cm = app.getSystemService(ConnectivityManager::class.java)
@@ -180,15 +178,13 @@ object VpnEngine {
                     }
                     if (_connected.value) {
                         val server = lastServer ?: return
-                        // connect() itself refuses when an attempt is already running, so this can never
-                        // become a second concurrent engine start.
-                        Thread { runBlocking { connect(server) } }.start()
+                        // connect() refuses when an attempt is already running, so this can never become
+                        // a second concurrent engine start.
+                        scope.launch { connect(server) }
                     }
                 }
 
                 override fun onLost(network: Network) {
-                    // The network we were using went away. Do not tear anything down: the supervisor
-                    // rebuilds only if the tunnel really stopped, and the next onAvailable re-points it.
                     XrayController.appendLog("Network lost; waiting for the next one")
                 }
 
@@ -220,6 +216,7 @@ object VpnEngine {
         val thread = Thread {
             var last = totalMoved()
             var tick = 0
+            var misses = 0
             try {
                 while (_connected.value) {
                     Thread.sleep(10_000)
@@ -228,13 +225,16 @@ object VpnEngine {
                     val moved = if (last < 0 || now < 0) -1L else now - last
                     last = now
                     if (PhoneVpnService.instance?.isUp() != true) {
-                        // The tunnel went away. Stay in the "wants to be connected" state and let the
-                        // supervisor rebuild it; the supervisor gives up and reports if it cannot.
-                        _status.value = "Reconnecting..."
-                        tick = 0
-                        last = totalMoved()
+                        // One missed poll can be a hiccup. Two in a row is a real drop.
+                        misses++
+                        if (misses >= 2) {
+                            _status.value = "Reconnecting..."
+                            tick = 0
+                            last = totalMoved()
+                        }
                         continue
                     }
+                    misses = 0
                     if (++tick % 3 == 0) PhoneVpn.failover(moved >= HealthGate.DEFAULT_BUSY_BYTES)
                 }
             } catch (_: Throwable) { }

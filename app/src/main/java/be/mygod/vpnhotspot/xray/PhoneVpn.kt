@@ -242,16 +242,17 @@ class PhoneVpnService : VpnService() {
             stopTunnel()
             stopSelf()
         }
-        return START_NOT_STICKY
+        return START_STICKY
     }
 
     private fun startTunnel(port: Int, allowList: Boolean) {
         stopTunnel()
         val b = Builder().setSession("Vpnify").setMtu(1400)
             .addAddress("198.18.0.1", 32).addAddress("fc00::1", 128)
+            // One resolver only, the one the tunnel answers itself. A second, public resolver here sends
+            // lookups into the tunnel as plain UDP, and if that path is not carried the phone reports
+            // "connected, no internet" even though the VPN is up.
             .addDnsServer("198.18.0.2")
-            // A second, real resolver so a hiccup in the in-tunnel one does not look like "connected, no internet".
-            .also { bld -> runCatching { bld.addDnsServer(be.mygod.vpnhotspot.ui.AppSettings.dns.ifBlank { "8.8.8.8" }) } }
         if (allowList) {
             // Root mode: the sharing Xray runs as root, and root is not an app, so a list of apps keeps it out of the VPN
             // (otherwise hotspot traffic would be wrapped twice). Every installed app except Routify goes through the VPN.

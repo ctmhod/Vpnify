@@ -86,10 +86,6 @@ fun VpnScreen() {
     var screen by remember { mutableStateOf(Screen.Main) }
     var editing by remember { mutableStateOf<Int?>(null) }
     var pasteOpen by remember { mutableStateOf(false) }
-    var dnsValue by remember { mutableStateOf(AppSettings.dns) }
-    var dnsOpen by remember { mutableStateOf(false) }
-    var dnsDraft by remember { mutableStateOf(AppSettings.dns) }
-    var dnsError by remember { mutableStateOf<String?>(null) }
     var pingText by remember { mutableStateOf("") }
     var pinging by remember { mutableStateOf(false) }
     var pasteText by remember { mutableStateOf("") }
@@ -102,6 +98,7 @@ fun VpnScreen() {
     var permFlow by remember { mutableStateOf(false) }
     var permTick by remember { mutableIntStateOf(0) }
     var askedBattery by remember { mutableStateOf(false) }
+    var vpnGranted by remember { mutableStateOf(false) }
 
     fun hasNotification(): Boolean = Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(context,
         Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
@@ -125,10 +122,13 @@ fun VpnScreen() {
     }
     val batteryLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { permTick++ }
     val vpnLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        val server = pendingServer
-        if (server != null) {
-            if (result.resultCode == Activity.RESULT_OK) doConnect(server)
-            else VpnEngine.setStatus("Android needs the VPN permission before Vpnify can connect.")
+        if (result.resultCode == Activity.RESULT_OK) {
+            // The VPN is allowed. Only now does the flow go on to the battery exemption.
+            vpnGranted = true
+            permTick++
+        } else {
+            permFlow = false
+            VpnEngine.setStatus("Android needs the VPN permission before Vpnify can connect.")
         }
     }
     val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -137,6 +137,18 @@ fun VpnScreen() {
 
     LaunchedEffect(permFlow, permTick) {
         if (!permFlow) return@LaunchedEffect
+        val server = pendingServer
+        if (server == null) { permFlow = false; return@LaunchedEffect }
+        // 1. The VPN permission comes first, always.
+        if (!vpnGranted) {
+            val ask = try { PhoneVpn.consentIntent(context) } catch (_: Throwable) { null }
+            if (ask != null) {
+                vpnLauncher.launch(ask)
+                return@LaunchedEffect
+            }
+            vpnGranted = true
+        }
+        // 2. Only after it is granted: the battery exemption.
         if (!batteryOk() && !askedBattery) {
             askedBattery = true
             try {
@@ -147,14 +159,12 @@ fun VpnScreen() {
             }
             return@LaunchedEffect
         }
-        val server = pendingServer
-        if (server == null) { permFlow = false; return@LaunchedEffect }
         permFlow = false
-        val ask = try { PhoneVpn.consentIntent(context) } catch (_: Throwable) { null }
-        if (ask != null) vpnLauncher.launch(ask) else doConnect(server)
+        doConnect(server)
     }
     fun startConnect(server: XrayServer) {
         pendingServer = server
+        vpnGranted = false
         askedBattery = false
         permTick++
         permFlow = true
@@ -194,10 +204,9 @@ fun VpnScreen() {
             status = if (connected) engineStatus.ifBlank { "Connected" } else engineStatus,
             onChip = { screen = Screen.Servers },
             onEdit = { if (current != null) editing = selected },
+            hasServer = current != null,
             pingText = pingText,
             pinging = pinging,
-            dnsText = dnsValue,
-            onDns = { dnsDraft = dnsValue; dnsError = null; dnsOpen = true },
             onPing = {
                 val server = current
                 if (server != null && !pinging) {
@@ -239,10 +248,9 @@ fun VpnScreen() {
                     Spacer(Modifier.height(12.dp))
                     HairLine()
                     Spacer(Modifier.height(4.dp))
-                    ListRow(Glyph.Qr, "Add a server", "Scan a code or paste a link") { screen = Screen.Add }
-                    ListRow(Glyph.Link, "Share this server", "QR code, share sheet or copy the link") {
-                        if (current != null) screen = Screen.Share
-                    }
+                    ListRow(Glyph.Qr, "Add a server", "Scan a code or paste a link", onClick = { screen = Screen.Add })
+                    if (current != null) ListRow(Glyph.Link, "Share this server", "QR code, share sheet or copy the link",
+                        onClick = { screen = Screen.Share })
                     Spacer(Modifier.height(12.dp))
                     Column(Modifier.padding(horizontal = 22.dp)) {
                         GhostButton("Done") { screen = Screen.Main }
@@ -255,16 +263,16 @@ fun VpnScreen() {
                 Column(Modifier.padding(bottom = 20.dp)) {
                     ScreenBar(title = "Add a server", subtitle = "Scan the code, or paste the link")
                     Spacer(Modifier.height(10.dp))
-                    ListRow(Glyph.Qr, "Scan QR code", "Point the camera at the code") {
+                    ListRow(Glyph.Qr, "Scan QR code", "Point the camera at the code", onClick = {
                         if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
                             screen = Screen.Scan
                         else cameraLauncher.launch(Manifest.permission.CAMERA)
-                    }
-                    ListRow(Glyph.Link, "Paste a link", "vless:// or vmess://") {
+                    })
+                    ListRow(Glyph.Link, "Paste a link", "vless:// or vmess://", onClick = {
                         pasteText = ""
                         pasteError = null
                         pasteOpen = true
-                    }
+                    })
                     Spacer(Modifier.height(14.dp))
                     Column(Modifier.padding(horizontal = 22.dp)) {
                         GhostButton("Cancel") { screen = Screen.Main }
@@ -293,42 +301,6 @@ fun VpnScreen() {
                 },
             )
         }
-    }
-
-    if (dnsOpen) {
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { dnsOpen = false },
-            containerColor = androidx.compose.ui.graphics.Color.White,
-            title = { Text("DNS server", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Ink) },
-            text = {
-                Column {
-                    OutlinedTextField(
-                        value = dnsDraft,
-                        onValueChange = { dnsDraft = it; dnsError = null },
-                        placeholder = { Text("8.8.8.8") },
-                        modifier = Modifier.fillMaxWidth(),
-                        isError = dnsError != null,
-                        supportingText = { Text(dnsError ?: "Used inside the tunnel. IPv4 or IPv6.") },
-                        singleLine = true,
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    val v = dnsDraft.trim()
-                    val ok = v.isEmpty() || isIpAddress(v)
-                    if (!ok) dnsError = "That is not an IPv4 or IPv6 address"
-                    else {
-                        val clean = v.ifEmpty { "8.8.8.8" }
-                        AppSettings.dns = clean
-                        dnsValue = clean
-                        dnsOpen = false
-                        if (connected) VpnEngine.setStatus("Reconnect to use the new DNS server")
-                    }
-                }) { Text("Save", color = Blue, fontWeight = FontWeight.Bold) }
-            },
-            dismissButton = { TextButton(onClick = { dnsOpen = false }) { Text("Cancel", color = Muted) } },
-        )
     }
 
     if (pasteOpen) {
@@ -374,10 +346,9 @@ private fun MainScreen(
     status: String,
     onChip: () -> Unit,
     onEdit: () -> Unit,
+    hasServer: Boolean,
     pingText: String,
     pinging: Boolean,
-    dnsText: String,
-    onDns: () -> Unit,
     onPing: () -> Unit,
     onCircle: () -> Unit,
     onSettings: () -> Unit,
@@ -402,7 +373,7 @@ private fun MainScreen(
                 Spacer(Modifier.height(3.dp))
                 Text(serverHint, fontSize = 14.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Box(
+            if (hasServer) Box(
                 Modifier.size(40.dp).clip(CircleShape).clickable(onClick = onEdit),
                 contentAlignment = Alignment.Center,
             ) { Icon(Icons.Filled.Edit, contentDescription = "Edit this server", tint = Muted, modifier = Modifier.size(19.dp)) }
@@ -441,26 +412,23 @@ private fun MainScreen(
                 }
             }
         }
-        Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(onClick = onDns).padding(vertical = 8.dp),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("DNS \u00B7 $dnsText", fontSize = 13.sp, color = Faint)
-        }
-        Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(onClick = onPing).padding(vertical = 10.dp),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (pinging) {
-                CircularProgressIndicator(Modifier.size(14.dp), color = Faint, strokeWidth = 2.dp)
-                Spacer(Modifier.width(8.dp))
-                Text("Measuring...", fontSize = 13.sp, color = Faint)
-            } else {
-                LineIcon(Glyph.Download, Faint, 15.dp, 1.5.dp)
-                Spacer(Modifier.width(7.dp))
-                Text(pingText.ifBlank { "Test ping" }, fontSize = 13.sp, color = Faint)
+        if (connected) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                Row(
+                    Modifier.clip(RoundedCornerShape(50)).background(Tint)
+                        .clickable(onClick = onPing).padding(horizontal = 18.dp, vertical = 11.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (pinging) {
+                        CircularProgressIndicator(Modifier.size(14.dp), color = Blue, strokeWidth = 2.dp)
+                        Spacer(Modifier.width(9.dp))
+                        Text("Measuring...", fontSize = 14.sp, color = Blue)
+                    } else {
+                        LineIcon(Glyph.Download, Blue, 15.dp, 1.6.dp)
+                        Spacer(Modifier.width(9.dp))
+                        Text(if (pingText.isBlank()) "Test ping" else pingText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Blue)
+                    }
+                }
             }
         }
     }
@@ -593,10 +561,3 @@ private fun qrBitmap(text: String, size: Int): Bitmap? = try {
 } catch (_: Throwable) { null }
 
 
-/** True for a dotted IPv4 address or anything that looks like an IPv6 address. */
-private fun isIpAddress(text: String): Boolean {
-    if (text.contains(':')) return text.matches(Regex("^[0-9A-Fa-f:]{2,45}$")) && text.count { it == ':' } >= 2
-    val parts = text.split('.')
-    if (parts.size != 4) return false
-    return parts.all { p -> p.isNotEmpty() && p.length <= 3 && p.all { it.isDigit() } && p.toInt() in 0..255 }
-}

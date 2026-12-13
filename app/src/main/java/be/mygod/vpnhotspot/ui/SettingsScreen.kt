@@ -49,6 +49,7 @@ fun SettingsScreen(onBack: () -> Unit) {
     var theme by remember { mutableStateOf(AppSettings.theme) }
     var themeOpen by remember { mutableStateOf(false) }
     var updateNote by remember { mutableStateOf("") }
+    var diagnosticsNote by remember { mutableStateOf("") }
     var working by remember { mutableStateOf(false) }
     fun open(url: String) {
         try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (_: Throwable) { }
@@ -76,10 +77,13 @@ fun SettingsScreen(onBack: () -> Unit) {
         )
         Spacer(Modifier.height(10.dp))
         HairLine()
-        Text(
-            "About", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Ink,
-            modifier = Modifier.padding(start = 22.dp, top = 18.dp, bottom = 6.dp),
-        )
+        Row(
+            Modifier.fillMaxWidth().padding(start = 22.dp, end = 22.dp, top = 18.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("About", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f))
+            Text(BuildConfig.VERSION_NAME, fontSize = 13.sp, color = Faint)
+        }
         ListRow(
             kind = Glyph.Download,
             title = "Check updates",
@@ -99,10 +103,20 @@ fun SettingsScreen(onBack: () -> Unit) {
                 }
             },
         )
-        ListRow(Glyph.Code, "Source code", "github.com/ctmhod/Vpnify") { open("https://github.com/ctmhod/Vpnify") }
-        ListRow(Glyph.Flag, "Report issue", "github.com/ctmhod/Vpnify/issues") { open("https://github.com/ctmhod/Vpnify/issues") }
-        ListRow(Glyph.Mail, "Contact developer", "@ctmhod on Telegram") { open("https://t.me/ctmhod") }
-        ListRow(Glyph.Info, "Version", BuildConfig.VERSION_NAME)
+        ListRow(Glyph.Code, "Source code", "github.com/ctmhod/Vpnify", onClick = { open("https://github.com/ctmhod/Vpnify") })
+        ListRow(Glyph.Flag, "Report issue", "github.com/ctmhod/Vpnify/issues", onClick = { open("https://github.com/ctmhod/Vpnify/issues") })
+        ListRow(Glyph.Mail, "Contact developer", "@ctmhod on Telegram", onClick = { open("https://t.me/ctmhod") })
+        ListRow(
+            kind = Glyph.Info,
+            title = "Copy diagnostics",
+            subtitle = diagnosticsNote.ifBlank { "Copies the connection log so a bug can be reported" },
+            onClick = {
+                val text = be.mygod.vpnhotspot.xray.XrayController.logExcerpt("phone.log") + "\n\n" + be.mygod.vpnhotspot.util.AppLog.read()
+                val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("Vpnify diagnostics", text))
+                diagnosticsNote = "Copied"
+            },
+        )
         Spacer(Modifier.height(26.dp))
     }
     if (themeOpen) AlertDialog(

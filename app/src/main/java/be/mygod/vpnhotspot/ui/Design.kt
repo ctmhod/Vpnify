@@ -129,7 +129,7 @@ internal fun LineIcon(kind: Glyph, tint: Color = Blue, size: Dp = 24.dp, stroke:
 /** The header every inner screen uses: a round back button, a big title, an optional line under it. */
 @Composable
 internal fun ScreenBar(title: String, subtitle: String? = null, onBack: (() -> Unit)? = null, trailing: @Composable (() -> Unit)? = null) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp).padding(top = 26.dp, bottom = 6.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp).padding(top = 18.dp, bottom = 6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (onBack != null) {
                 Box(
@@ -215,4 +215,12 @@ internal fun GhostButton(label: String, kind: Glyph? = null, onClick: () -> Unit
         if (kind != null) { LineIcon(kind, Blue, 20.dp); Spacer(Modifier.width(10.dp)) }
         Text(label, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Blue)
     }
+}
+
+/** True for a dotted IPv4 address or anything that looks like an IPv6 address. */
+internal fun isIpAddress(text: String): Boolean {
+    if (text.contains(':')) return text.matches(Regex("^[0-9A-Fa-f:]{2,45}$")) && text.count { it == ':' } >= 2
+    val parts = text.split('.')
+    if (parts.size != 4) return false
+    return parts.all { p -> p.isNotEmpty() && p.length <= 3 && p.all { it.isDigit() } && p.toInt() in 0..255 }
 }

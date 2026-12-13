@@ -136,9 +136,38 @@ private class CameraHolder(
             val looper = t.looper ?: run { onError("The camera could not start on this device."); return }
             handler = Handler(looper)
             val surfaceTexture = view.surfaceTexture ?: run { onError("The camera preview is not ready."); return }
-            surfaceTexture.setDefaultBufferSize(width.coerceAtLeast(640), height.coerceAtLeast(480))
+            val chars = manager.getCameraCharacteristics(id)
+            val map = chars.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
+            val sizes = map?.getOutputSizes(ImageFormat.YUV_420_888)?.toList().orEmpty()
+            val pick = sizes.filter { it.width <= 1280 && it.height <= 960 }
+                .maxByOrNull { it.width * it.height }
+                ?: android.util.Size(640, 480)
+            surfaceTexture.setDefaultBufferSize(pick.width, pick.height)
             val preview = Surface(surfaceTexture)
-            val r = ImageReader.newInstance(1280, 720, ImageFormat.YUV_420_888, 2)
+            val r = ImageReader.newInstance(pick.width, pick.height, ImageFormat.YUV_420_888, 2)
+            // Turn the preview the right way up for the screen, and fill the view without stretching.
+            val sensor = chars.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90
+            val rotation = context.display?.rotation ?: android.view.Surface.ROTATION_0
+            val degrees = when (rotation) {
+                android.view.Surface.ROTATION_90 -> 90
+                android.view.Surface.ROTATION_180 -> 180
+                android.view.Surface.ROTATION_270 -> 270
+                else -> 0
+            }
+            val turn = (sensor - degrees + 360) % 360
+            view.post {
+                val vw = view.width.toFloat()
+                val vh = view.height.toFloat()
+                if (vw <= 0f || vh <= 0f) return@post
+                val m = android.graphics.Matrix()
+                m.postRotate(turn.toFloat(), vw / 2f, vh / 2f)
+                val rotated = turn % 180 != 0
+                val bw = if (rotated) pick.height.toFloat() else pick.width.toFloat()
+                val bh = if (rotated) pick.width.toFloat() else pick.height.toFloat()
+                val scale = maxOf(vw / bw, vh / bh)
+                m.postScale(scale, scale, vw / 2f, vh / 2f)
+                view.setTransform(m)
+            }
             reader = r
             r.setOnImageAvailableListener({ ir ->
                 val image = ir.acquireLatestImage() ?: return@setOnImageAvailableListener
@@ -146,9 +175,20 @@ private class CameraHolder(
                     if (!found.get()) {
                         val plane = image.planes[0]
                         val buffer = plane.buffer
-                        val data = ByteArray(buffer.remaining())
-                        buffer.get(data)
-                        val source = PlanarYUVLuminanceSource(data, plane.rowStride, image.height, 0, 0, image.width, image.height, false)
+                        val w = image.width
+                        val h = image.height
+                        val stride = plane.rowStride
+                        // Copy row by row: the plane usually has padding, and handing ZXing the raw buffer
+                        // with the wrong width is what turns the picture into noise.
+                        val data = ByteArray(w * h)
+                        val row = ByteArray(stride)
+                        for (y in 0 until h) {
+                            buffer.position(y * stride)
+                            val n = minOf(stride, buffer.remaining())
+                            buffer.get(row, 0, n)
+                            System.arraycopy(row, 0, data, y * w, minOf(n, w))
+                        }
+                        val source = PlanarYUVLuminanceSource(data, w, h, 0, 0, w, h, false)
                         try {
                             val result = zxing.decodeWithState(BinaryBitmap(HybridBinarizer(source)))
                             val text = result?.text

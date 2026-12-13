@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Launch window: plain white, the app mark centred and fully inside its own circle. -->
+<!-- Launch window: dark, like the other apps, with the mark centred and fully inside its own frame. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:drawable="@android:color/white"/>
+    <item android:drawable="@color/splash_screen_background"/>
     <item
-        android:width="120dp"
-        android:height="120dp"
+        android:width="132dp"
+        android:height="132dp"
         android:gravity="center"
         android:drawable="@drawable/splash_icon"/>
 </layer-list>
