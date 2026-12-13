@@ -51,6 +51,10 @@ fun SettingsScreen(onBack: () -> Unit) {
     var updateNote by remember { mutableStateOf("") }
     var working by remember { mutableStateOf(false) }
     var logNote by remember { mutableStateOf("") }
+    var dnsValue by remember { mutableStateOf(AppSettings.dns) }
+    var dnsOpen by remember { mutableStateOf(false) }
+    var dnsDraft by remember { mutableStateOf(AppSettings.dns) }
+    var dnsError by remember { mutableStateOf<String?>(null) }
     fun open(url: String) {
         try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (_: Throwable) { }
     }
@@ -70,6 +74,12 @@ fun SettingsScreen(onBack: () -> Unit) {
             },
         )
         ListRow(
+            kind = Glyph.Link,
+            title = "DNS server",
+            subtitle = dnsValue,
+            onClick = { dnsDraft = dnsValue; dnsError = null; dnsOpen = true },
+        )
+        ListRow(
             kind = Glyph.Theme,
             title = "Theme",
             subtitle = when (theme) { 1 -> "Light"; 2 -> "Dark"; else -> "System" },
@@ -77,25 +87,58 @@ fun SettingsScreen(onBack: () -> Unit) {
         )
         Spacer(Modifier.height(10.dp))
         HairLine()
-        Text(
-            "About", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Ink,
-            modifier = Modifier.padding(start = 22.dp, top = 18.dp, bottom = 6.dp),
-        )
+        Row(
+            Modifier.fillMaxWidth().padding(start = 22.dp, end = 22.dp, top = 18.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("About", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f))
+            Text(BuildConfig.VERSION_NAME, fontSize = 13.sp, color = Faint)
+        }
         ListRow(
             kind = Glyph.Download,
             title = "Check updates",
-            subtitle = updateNote.ifBlank { if (working) "Checking..." else "Look for a newer version and install it" },
+            subtitle = updateNote.ifBlank { "Look for a newer version and install it" },
             onClick = {
+                val activity = context.findActivity()
+                if (activity == null) { updateNote = "Could not open the installer here"; return@ListRow }
+                if (AppUpdateHelper.isDownloading) return@ListRow
+                AppUpdateHelper.pendingInstall?.takeIf { it.exists() }?.let { file ->
+                    if (AppUpdateHelper.canInstallPackages(activity)) AppUpdateHelper.installApk(activity, file)
+                    else AppUpdateHelper.openInstallPermission(activity)
+                    return@ListRow
+                }
                 if (working) return@ListRow
                 working = true
+                updateNote = "Checking..."
+                AppUpdateHelper.listener = object : AppUpdateHelper.Listener {
+                    override fun onProgress(percent: Int) {
+                        updateNote = if (percent >= 0) "Downloading... $percent%" else "Downloading..."
+                    }
+                    override fun onDone(file: java.io.File) {
+                        working = false
+                        updateNote = ""
+                        if (AppUpdateHelper.canInstallPackages(activity)) AppUpdateHelper.installApk(activity, file)
+                        else {
+                            updateNote = "Allow installs, then tap again"
+                            AppUpdateHelper.openInstallPermission(activity)
+                        }
+                    }
+                    override fun onFailed() {
+                        working = false
+                        updateNote = "Could not download the update. Check your connection."
+                    }
+                }
                 scope.launch {
-                    val r = withContext(Dispatchers.IO) { Updates.check() }
+                    val release = withContext(Dispatchers.IO) { AppUpdateHelper.fetchLatestRelease() }
                     working = false
-                    updateNote = when (r) {
-                        is Updates.Result.Latest -> "You are on the latest version"
-                        is Updates.Result.Failed -> "Could not check (${r.why})"
-                        is Updates.Result.Newer -> withContext(Dispatchers.IO) { Updates.downloadAndInstall(context, r.url, r.size) }
-                            ?: "Downloading ${r.tag}..."
+                    when {
+                        release == null -> updateNote = "No connection. Could not check for updates."
+                        !AppUpdateHelper.isNewer(release.versionName, BuildConfig.VERSION_NAME) ->
+                            updateNote = "You are on the latest version"
+                        else -> {
+                            updateNote = "Downloading..."
+                            AppUpdateHelper.startDownload(context, release)
+                        }
                     }
                 }
             },
@@ -114,9 +157,39 @@ fun SettingsScreen(onBack: () -> Unit) {
             cm.setPrimaryClip(android.content.ClipData.newPlainText("Vpnify log", text))
             logNote = "Copied"
         })
-        ListRow(Glyph.Info, "Version", BuildConfig.VERSION_NAME)
         Spacer(Modifier.height(26.dp))
     }
+    if (dnsOpen) AlertDialog(
+        onDismissRequest = { dnsOpen = false },
+        containerColor = Color.White,
+        title = { Text("DNS server", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Ink) },
+        text = {
+            androidx.compose.material3.OutlinedTextField(
+                value = dnsDraft,
+                onValueChange = { dnsDraft = it; dnsError = null },
+                placeholder = { Text("8.8.8.8") },
+                modifier = Modifier.fillMaxWidth(),
+                isError = dnsError != null,
+                supportingText = { Text(dnsError ?: "IPv4 or IPv6. Empty goes back to 8.8.8.8.") },
+                singleLine = true,
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val v = dnsDraft.trim()
+                val valid = v.isEmpty() || (if (v.contains(':')) v.matches(Regex("^[0-9A-Fa-f:]{2,45}$")) && v.count { it == ':' } >= 2
+                    else v.split('.').size == 4 && v.split('.').all { p -> p.isNotEmpty() && p.length <= 3 && p.all { it.isDigit() } && p.toInt() in 0..255 })
+                if (!valid) dnsError = "That is not an IPv4 or IPv6 address"
+                else {
+                    val clean = v.ifEmpty { "8.8.8.8" }
+                    AppSettings.dns = clean
+                    dnsValue = clean
+                    dnsOpen = false
+                }
+            }) { Text("Save", color = Blue, fontWeight = FontWeight.Bold) }
+        },
+        dismissButton = { TextButton(onClick = { dnsOpen = false }) { Text("Cancel", color = Muted) } },
+    )
     if (themeOpen) AlertDialog(
         onDismissRequest = { themeOpen = false },
         containerColor = Color.White,
@@ -142,4 +215,14 @@ fun SettingsScreen(onBack: () -> Unit) {
         },
         confirmButton = { TextButton(onClick = { themeOpen = false }) { Text("Close", color = Blue) } },
     )
+}
+
+/** The Activity behind a Compose context, or null when there is none. */
+private fun android.content.Context.findActivity(): android.app.Activity? {
+    var c: android.content.Context? = this
+    while (c is android.content.ContextWrapper) {
+        if (c is android.app.Activity) return c
+        c = c.baseContext
+    }
+    return null
 }
