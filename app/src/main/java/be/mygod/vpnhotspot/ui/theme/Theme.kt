@@ -78,35 +78,9 @@ private val LightColors = lightColorScheme(
     error = Color(0xFFBA1A1A),
 )
 
-/** Theme choice: 0 = Auto (follow system), 1 = Dark, 2 = Light. */
-object ThemeMode {
-    const val KEY = "routify.theme"
-    const val AUTO = 0
-    const val DARK = 1
-    const val LIGHT = 2
-    var mode: Int
-        get() = be.mygod.vpnhotspot.ui.AppSettings.theme
-        set(value) { be.mygod.vpnhotspot.ui.AppSettings.theme = value }
-}
-
+/** The app follows the system theme only; there is no in-app theme choice. */
 @Composable
-fun rememberThemeMode(): Int {
-    var mode by remember { mutableIntStateOf(ThemeMode.mode) }
-    DisposableEffect(Unit) {
-        val l = SharedPreferences.OnSharedPreferenceChangeListener { _, k -> if (k == ThemeMode.KEY) mode = ThemeMode.mode }
-        app.pref.registerOnSharedPreferenceChangeListener(l)
-        mode = ThemeMode.mode
-        onDispose { app.pref.unregisterOnSharedPreferenceChangeListener(l) }
-    }
-    return mode
-}
-
-@Composable
-fun isDarkTheme(): Boolean = when (rememberThemeMode()) {
-    ThemeMode.DARK -> true
-    ThemeMode.LIGHT -> false
-    else -> isSystemInDarkTheme()
-}
+fun isDarkTheme(): Boolean = isSystemInDarkTheme()
 
 private val BrandShapes = Shapes(
     extraSmall = RoundedCornerShape(8.dp),

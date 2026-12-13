@@ -17,7 +17,4 @@ object AppSettings {
         set(v) = p.edit().putString("dns", v).apply()
 
     /** 0 = System, 1 = Light, 2 = Dark. */
-    var theme: Int
-        get() = p.getInt("theme", 0)
-        set(v) = p.edit().putInt("theme", v).apply()
 }

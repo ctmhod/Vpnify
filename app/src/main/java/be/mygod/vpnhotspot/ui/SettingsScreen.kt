@@ -53,8 +53,6 @@ fun SettingsScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = remember { CoroutineScope(Dispatchers.Main) }
     var auto by remember { mutableStateOf(AppSettings.autoConnect) }
-    var theme by remember { mutableStateOf(AppSettings.theme) }
-    var themeOpen by remember { mutableStateOf(false) }
     var updateNote by remember { mutableStateOf("") }
     var working by remember { mutableStateOf(false) }
     var logNote by remember { mutableStateOf("") }
@@ -74,7 +72,7 @@ fun SettingsScreen(onBack: () -> Unit) {
             modifier = Modifier.padding(start = 22.dp, top = 6.dp, bottom = 6.dp),
         )
         ListRow(
-            kind = Glyph.Shield,
+            kind = Glyph.Power,
             title = "Connect automatically",
             subtitle = "Connect as soon as Vpnify opens",
             trailing = {
@@ -90,12 +88,6 @@ fun SettingsScreen(onBack: () -> Unit) {
             title = "DNS server",
             subtitle = dnsValue,
             onClick = { dnsDraft = dnsValue; dnsError = null; dnsOpen = true },
-        )
-        ListRow(
-            kind = Glyph.Theme,
-            title = "Theme",
-            subtitle = when (theme) { 1 -> "Light"; 2 -> "Dark"; else -> "System" },
-            onClick = { themeOpen = true },
         )
         Spacer(Modifier.height(10.dp))
         HairLine()
@@ -144,7 +136,6 @@ fun SettingsScreen(onBack: () -> Unit) {
             if (!valid) dnsError = if (v.contains(':')) "Only IPv4 is used" else "That is not an IPv4 address"
             else { val clean = v.ifEmpty { "8.8.8.8" }; AppSettings.dns = clean; dnsValue = clean; dnsOpen = false }
         })
-    if (themeOpen) ThemeScreen(theme, onPick = { theme = it; AppSettings.theme = it }, onClose = { themeOpen = false })
     if (privacyOpen) InfoScreen("Privacy policy", listOf(
         "Vpnify collects nothing about you. There is no account, no analytics and no advertising.",
         "Your server link is stored on this phone only.",
@@ -236,39 +227,7 @@ private fun InfoScreen(title: String, lines: List<String>, onClose: () -> Unit) 
     }
 }
 
-/** Theme: the three choices as full-width rows, the one in use marked with a blue tick. Picking one applies it at once. */
-@Composable
-private fun ThemeScreen(current: Int, onPick: (Int) -> Unit, onClose: () -> Unit) {
-    androidx.compose.ui.window.Dialog(onDismissRequest = onClose,
-        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        androidx.compose.material3.Surface(Modifier.fillMaxSize()) {
-            Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-                SheetBar("Theme", onClose)
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 22.dp).padding(top = 6.dp),
-                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
-                    listOf("System", "Light", "Dark").forEachIndexed { i, label ->
-                        val chosen = current == i
-                        Row(
-                            Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(SheetShape)
-                                .background(if (chosen) Color(0xFFEBF2FE) else Tint)
-                                .clickable { onPick(i) }.padding(horizontal = 18.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(label, fontSize = 17.sp, fontWeight = if (chosen) FontWeight.SemiBold else FontWeight.Normal,
-                                color = if (chosen) Blue else Ink, modifier = Modifier.weight(1f))
-                            if (chosen) androidx.compose.material3.Icon(Icons.Filled.Check,
-                                contentDescription = "Selected", tint = Blue, modifier = Modifier.height(20.dp).width(20.dp))
-                        }
-                    }
-                }
-                Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp).padding(bottom = 18.dp, top = 4.dp)) {
-                    PrimaryButton("Done", onClick = onClose)
-                }
-            }
-        }
-    }
-}
-
+/** A plain in-app text screen: the Settings header, readable paragraphs, one Done button. */
 /** The Activity behind a Compose context, or null when there is none. */
 private fun android.content.Context.findActivity(): android.app.Activity? {
     var c: android.content.Context? = this
