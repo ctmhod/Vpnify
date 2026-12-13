@@ -87,14 +87,14 @@ fun ScanScreen(onBack: () -> Unit, onCode: (String) -> Unit) {
         )
         Box(Modifier.fillMaxWidth().padding(top = 40.dp, start = 22.dp, end = 22.dp)) {
             Box(
-                Modifier.size(44.dp).clip(CircleShape).background(Color(0xCCFFFFFF)).clickable(onClick = onBack),
+                Modifier.size(44.dp).clip(CircleShape).background(Background.copy(alpha = 0.85f)).clickable(onClick = onBack),
                 contentAlignment = Alignment.Center,
             ) { Icon(Icons.Filled.ArrowBack, contentDescription = "Back", tint = Blue, modifier = Modifier.size(22.dp)) }
         }
         Column(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                 .clip(androidx.compose.foundation.shape.RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
-                .background(Color.White).padding(horizontal = 22.dp, vertical = 22.dp),
+                .background(Background).padding(horizontal = 22.dp, vertical = 22.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text("Scan a server code", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Ink)

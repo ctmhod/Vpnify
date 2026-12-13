@@ -213,7 +213,7 @@ fun VpnScreen() {
         }
     }
 
-    Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.White)) {
+    Box(Modifier.fillMaxSize().background(Background)) {
         MainScreen(
             brand = "Vpnify",
             serverName = current?.name ?: "No server yet",
@@ -340,7 +340,7 @@ fun VpnScreen() {
     if (pasteOpen) {
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { pasteOpen = false },
-            containerColor = androidx.compose.ui.graphics.Color.White,
+            containerColor = Background,
             title = { Text("Paste a server link", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Ink) },
             text = {
                 Column {
@@ -400,7 +400,7 @@ private fun MainScreen(
                 .clickable(onClick = onChip).padding(horizontal = 20.dp, vertical = 20.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.size(14.dp).clip(CircleShape).background(if (connected) androidx.compose.ui.graphics.Color(0xFF2FBF71) else androidx.compose.ui.graphics.Color(0xFFC3D2E8)))
+            Box(Modifier.size(14.dp).clip(CircleShape).background(if (connected) Green else TintLine))
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f).padding(end = 8.dp)) {
                 Text(serverName, fontSize = 21.sp, fontWeight = FontWeight.Bold, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -429,10 +429,10 @@ private fun MainScreen(
                 fontSize = 16.sp, color = Muted,
             )
             Spacer(Modifier.height(28.dp))
-            Box(Modifier.size(250.dp).clip(CircleShape).background(androidx.compose.ui.graphics.Color(0xFFEEF4FE)), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(250.dp).clip(CircleShape).background(Tint), contentAlignment = Alignment.Center) {
                 Box(
                     Modifier.size(230.dp).clip(CircleShape)
-                        .background(if (connected) Blue else androidx.compose.ui.graphics.Color.White)
+                        .background(if (connected) Blue else Background)
                         .clickable(enabled = !busy, onClick = onCircle),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -490,11 +490,11 @@ private fun Scrim(onDismiss: () -> Unit, content: @Composable () -> Unit) {
         Column(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                 .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
-                .background(androidx.compose.ui.graphics.Color.White)
+                .background(Background)
                 .clickable(interactionSource = interaction, indication = null) { }
                 .padding(top = 18.dp),
         ) {
-            Box(Modifier.align(Alignment.CenterHorizontally).size(width = 54.dp, height = 5.dp).clip(CircleShape).background(androidx.compose.ui.graphics.Color(0xFFDCE4F0)))
+            Box(Modifier.align(Alignment.CenterHorizontally).size(width = 54.dp, height = 5.dp).clip(CircleShape).background(TintLine))
             Spacer(Modifier.height(16.dp))
             content()
         }
@@ -506,14 +506,14 @@ private fun ServerRow(name: String, note: String, selectedNow: Boolean, onClick:
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 14.dp).padding(vertical = 4.dp)
             .clip(RoundedCornerShape(18.dp))
-            .background(if (selectedNow) androidx.compose.ui.graphics.Color(0xFFEBF2FE) else Tint)
+            .background(if (selectedNow) Select else Tint)
             .clickable(onClick = onClick)
             .padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             Modifier.size(24.dp).clip(CircleShape)
-                .background(if (selectedNow) Blue else androidx.compose.ui.graphics.Color(0xFFC6D2E4)),
+                .background(if (selectedNow) Blue else Faint),
             contentAlignment = Alignment.Center,
         ) { if (selectedNow) Icon(Icons.Filled.Check, contentDescription = null, tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(15.dp)) }
         Spacer(Modifier.width(14.dp))
@@ -523,13 +523,13 @@ private fun ServerRow(name: String, note: String, selectedNow: Boolean, onClick:
             Text(note, fontSize = 13.sp, color = Muted)
         }
         Box(
-            Modifier.size(42.dp).clip(CircleShape).background(androidx.compose.ui.graphics.Color.White)
+            Modifier.size(42.dp).clip(CircleShape).background(Background)
                 .clickable(onClick = onEdit),
             contentAlignment = Alignment.Center,
         ) { Icon(Icons.Filled.Edit, contentDescription = "Edit this server", tint = Blue, modifier = Modifier.size(19.dp)) }
         Spacer(Modifier.width(6.dp))
         Box(
-            Modifier.size(42.dp).clip(CircleShape).background(androidx.compose.ui.graphics.Color.White)
+            Modifier.size(42.dp).clip(CircleShape).background(Background)
                 .clickable(onClick = onDelete),
             contentAlignment = Alignment.Center,
         ) { Icon(Icons.Filled.Delete, contentDescription = "Delete this server", tint = Danger, modifier = Modifier.size(19.dp)) }
@@ -541,7 +541,7 @@ private fun ShareScreen(server: XrayServer, onBack: () -> Unit, onEdit: () -> Un
     val context = LocalContext.current
     val link = server.toLink()
     val qr = remember(link) { qrBitmap(link, 900) }
-    Column(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.White)) {
+    Column(Modifier.fillMaxSize().background(Background)) {
         ScreenBar(title = server.name, subtitle = "Share code", onBack = onBack)
         Column(
             Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp),

@@ -58,13 +58,15 @@ fun SettingsScreen(onBack: () -> Unit) {
     var logNote by remember { mutableStateOf("") }
     var dnsValue by remember { mutableStateOf(AppSettings.dns) }
     var dnsOpen by remember { mutableStateOf(false) }
+    var theme by remember { mutableStateOf(AppSettings.theme) }
+    var themeOpen by remember { mutableStateOf(false) }
     var privacyOpen by remember { mutableStateOf(false) }
     var dnsDraft by remember { mutableStateOf(AppSettings.dns) }
     var dnsError by remember { mutableStateOf<String?>(null) }
     fun open(url: String) {
         try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (_: Throwable) { }
     }
-    Column(Modifier.fillMaxSize().background(Color.White).verticalScroll(rememberScrollState())) {
+    Column(Modifier.fillMaxSize().background(Background).verticalScroll(rememberScrollState())) {
         ScreenBar(title = "Settings", onBack = onBack)
         Spacer(Modifier.height(12.dp))
         Text(
@@ -88,6 +90,12 @@ fun SettingsScreen(onBack: () -> Unit) {
             title = "DNS server",
             subtitle = dnsValue,
             onClick = { dnsDraft = dnsValue; dnsError = null; dnsOpen = true },
+        )
+        ListRow(
+            kind = Glyph.Palette,
+            title = "Theme",
+            subtitle = when (theme) { 1 -> "Light"; 2 -> "Dark"; else -> "Auto (follow the phone)" },
+            onClick = { themeOpen = true },
         )
         Spacer(Modifier.height(10.dp))
         HairLine()
@@ -136,6 +144,7 @@ fun SettingsScreen(onBack: () -> Unit) {
             if (!valid) dnsError = if (v.contains(':')) "Only IPv4 is used" else "That is not an IPv4 address"
             else { val clean = v.ifEmpty { "8.8.8.8" }; AppSettings.dns = clean; dnsValue = clean; dnsOpen = false }
         })
+    if (themeOpen) ThemeScreen(theme, onPick = { theme = it; AppSettings.theme = it }, onClose = { themeOpen = false })
     if (privacyOpen) InfoScreen("Privacy policy", listOf(
         "Vpnify collects nothing about you. There is no account, no analytics and no advertising.",
         "Your server link is stored on this phone only.",
@@ -187,7 +196,7 @@ private fun DnsScreen(draft: String, error: String?, onDraft: (String) -> Unit, 
                         textStyle = androidx.compose.ui.text.TextStyle(fontSize = 16.sp, color = Ink),
                         cursorBrush = androidx.compose.ui.graphics.SolidColor(Blue),
                         modifier = Modifier.fillMaxWidth().heightIn(min = SheetFieldHeight).clip(SheetShape)
-                            .background(if (error != null) Color(0xFFFDECEA) else Tint),
+                            .background(if (error != null) ErrorTint else Tint),
                         decorationBox = { inner -> androidx.compose.foundation.layout.Box(
                             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 15.dp),
                             contentAlignment = Alignment.CenterStart) { inner() } },
@@ -199,6 +208,39 @@ private fun DnsScreen(draft: String, error: String?, onDraft: (String) -> Unit, 
                 }
                 Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp).padding(bottom = 18.dp, top = 4.dp)) {
                     PrimaryButton("Save", onClick = onSave)
+                }
+            }
+        }
+    }
+}
+
+/** Theme: Auto, Light or Dark, applied at once to the whole app. The one in use is marked with a blue tick. */
+@Composable
+private fun ThemeScreen(current: Int, onPick: (Int) -> Unit, onClose: () -> Unit) {
+    androidx.compose.ui.window.Dialog(onDismissRequest = onClose,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        androidx.compose.material3.Surface(Modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxSize().background(Background).statusBarsPadding().navigationBarsPadding()) {
+                SheetBar("Theme", onClose)
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 22.dp).padding(top = 6.dp),
+                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
+                    listOf("Auto (follow the phone)", "Light", "Dark").forEachIndexed { i, label ->
+                        val chosen = current == i
+                        Row(
+                            Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(SheetShape)
+                                .background(if (chosen) Select else Tint)
+                                .clickable { onPick(i) }.padding(horizontal = 18.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(label, fontSize = 17.sp, fontWeight = if (chosen) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (chosen) Blue else Ink, modifier = Modifier.weight(1f))
+                            if (chosen) androidx.compose.material3.Icon(Icons.Filled.Check,
+                                contentDescription = "Selected", tint = Blue, modifier = Modifier.height(20.dp).width(20.dp))
+                        }
+                    }
+                }
+                Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp).padding(bottom = 18.dp, top = 4.dp)) {
+                    PrimaryButton("Done", onClick = onClose)
                 }
             }
         }

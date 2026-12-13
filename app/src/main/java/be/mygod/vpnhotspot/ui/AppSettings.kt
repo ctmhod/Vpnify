@@ -4,6 +4,12 @@ import be.mygod.vpnhotspot.App.Companion.app
 
 /** The few settings this app has. Everything else about the VPN lives in XrayController's own file. */
 object AppSettings {
+
+    /** Theme choice: 0 = Auto (follow the phone), 1 = Light, 2 = Dark. */
+    var theme: Int
+        get() = p.getInt("theme", 0)
+        set(v) = p.edit().putInt("theme", v).apply()
+
     private val p get() = app.pref
 
     /** Connect once when the app opens. */

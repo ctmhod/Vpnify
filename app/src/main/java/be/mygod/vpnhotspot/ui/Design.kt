@@ -36,22 +36,29 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import be.mygod.vpnhotspot.ui.theme.isDarkTheme
 
-// One palette for the whole app, so no screen can drift away from the main one.
-internal val Blue = Color(0xFF1F6FEB)
-internal val Ink = Color(0xFF0F1F3A)
-internal val Muted = Color(0xFF6B7A93)
+// One palette for the whole app, and it follows the theme: Auto, Light or Dark from Settings.
+// Every screen reads these, so no screen can drift away from the main one or stay white in dark mode.
+internal val Background: Color @Composable get() = if (isDarkTheme()) Color(0xFF0E1116) else Color.White
+internal val Blue: Color @Composable get() = if (isDarkTheme()) Color(0xFF5B9CFF) else Color(0xFF1F6FEB)
+internal val Ink: Color @Composable get() = if (isDarkTheme()) Color(0xFFE9EEF6) else Color(0xFF0F1F3A)
+internal val Muted: Color @Composable get() = if (isDarkTheme()) Color(0xFF9AA7B8) else Color(0xFF6B7A93)
 /** Destructive actions only: the bin on a server row, the Delete button in its confirmation. */
-internal val Danger = Color(0xFFD93025)
-internal val Faint = Color(0xFF96A3B8)
-internal val Tint = Color(0xFFF3F8FF)
-internal val TintLine = Color(0xFFE1ECFC)
-internal val Tile = Color(0xFFE9F1FE)
+internal val Danger: Color @Composable get() = if (isDarkTheme()) Color(0xFFFF6B5E) else Color(0xFFD93025)
+internal val Faint: Color @Composable get() = if (isDarkTheme()) Color(0xFF74839A) else Color(0xFF96A3B8)
+internal val Tint: Color @Composable get() = if (isDarkTheme()) Color(0xFF171C24) else Color(0xFFF3F8FF)
+internal val TintLine: Color @Composable get() = if (isDarkTheme()) Color(0xFF2A3441) else Color(0xFFE1ECFC)
+internal val Tile: Color @Composable get() = if (isDarkTheme()) Color(0xFF1C2430) else Color(0xFFE9F1FE)
 internal val Green = Color(0xFF2FBF71)
-internal val Hair = Color(0xFFE8EEF7)
+/** A row or field that is currently chosen. */
+internal val Select: Color @Composable get() = if (isDarkTheme()) Color(0xFF1D2A3D) else Color(0xFFEBF2FE)
+/** The soft red behind a field that has an error. */
+internal val ErrorTint: Color @Composable get() = if (isDarkTheme()) Color(0xFF3A1D1B) else Color(0xFFFDECEA)
+internal val Hair: Color @Composable get() = if (isDarkTheme()) Color(0xFF232A34) else Color(0xFFE8EEF7)
 
 /** Line icons drawn by hand, so every screen uses the same set and the same stroke. */
-enum class Glyph { Qr, Link, Copy, Theme, Download, Code, Flag, Mail, Info, Shield, Bolt, Share, Power }
+enum class Glyph { Qr, Link, Copy, Theme, Download, Code, Flag, Mail, Info, Shield, Bolt, Share, Power, Palette }
 
 @Composable
 internal fun LineIcon(kind: Glyph, tint: Color = Blue, size: Dp = 24.dp, stroke: Dp = 1.8.dp) {
@@ -139,6 +146,15 @@ internal fun LineIcon(kind: Glyph, tint: Color = Blue, size: Dp = 24.dp, stroke:
                     topLeft = Offset(pad, pad * 1.7f), size = Size(s - pad * 2, s - pad * 2),
                     style = Stroke(w, cap = StrokeCap.Round))
                 line(s * 0.5f, s * 0.10f, s * 0.5f, s * 0.46f)
+            }
+            Glyph.Palette -> {
+                // An artist's palette: an open ring with paint dots inside.
+                drawArc(tint, 40f, 300f, false,
+                    topLeft = Offset(pad, pad), size = Size(s - pad * 2, s - pad * 2),
+                    style = Stroke(w, cap = StrokeCap.Round))
+                drawCircle(tint, radius = s * 0.055f, center = Offset(s * 0.36f, s * 0.34f))
+                drawCircle(tint, radius = s * 0.055f, center = Offset(s * 0.58f, s * 0.29f))
+                drawCircle(tint, radius = s * 0.055f, center = Offset(s * 0.67f, s * 0.52f))
             }
             Glyph.Shield -> {
                 val p = Path().apply {

@@ -154,8 +154,8 @@ fun ServerEditor(start: XrayServer, inUse: Boolean, onClose: () -> Unit, onSave:
                     if (inUse) Box(Modifier.fillMaxWidth().clip(FieldShape).background(Tint).padding(horizontal = 16.dp, vertical = 14.dp)) {
                         Text("This server is connected. Saving applies the changes and reconnects the VPN.", fontSize = 13.sp, color = Muted, lineHeight = 19.sp)
                     }
-                    error?.let { Box(Modifier.fillMaxWidth().clip(FieldShape).background(androidx.compose.ui.graphics.Color(0xFFFDECEA)).padding(horizontal = 16.dp, vertical = 14.dp)) {
-                        Text(it, fontSize = 13.sp, color = androidx.compose.ui.graphics.Color(0xFFB3261E), lineHeight = 19.sp)
+                    error?.let { Box(Modifier.fillMaxWidth().clip(FieldShape).background(ErrorTint).padding(horizontal = 16.dp, vertical = 14.dp)) {
+                        Text(it, fontSize = 13.sp, color = Danger, lineHeight = 19.sp)
                     } }
                     if (isNew) Pick("Protocol", s.protocol, listOf("vless", "vmess")) { s = s.copy(protocol = it) }
                     SectionHeader("SERVER")
