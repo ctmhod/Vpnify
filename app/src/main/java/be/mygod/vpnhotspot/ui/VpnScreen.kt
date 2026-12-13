@@ -187,6 +187,8 @@ fun VpnScreen() {
         permFlow = true
     }
 
+    // Measurement only: sample the phone's traffic while the VPN is up, so a leak outside the tunnel shows up.
+    LaunchedEffect(connected) { if (connected) TrafficWatch.start(context) else TrafficWatch.stop() }
     LaunchedEffect(Unit) {
         if (AppSettings.autoConnect && !VpnEngine.connected.value) {
             val s = XrayController.savedServers().getOrNull(XrayController.selected)

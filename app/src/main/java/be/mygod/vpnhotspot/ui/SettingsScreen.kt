@@ -126,7 +126,9 @@ fun SettingsScreen(onBack: () -> Unit) {
                 android.provider.Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0) == 1
         } catch (_: Throwable) { false }
         if (developerOptionsOn) ListRow(Glyph.Info, "Error log", logNote.ifBlank { "Copy the connection log" }, onClick = {
-            val text = be.mygod.vpnhotspot.xray.XrayController.logExcerpt("phone.log")
+            // The engine's last lines, then the traffic sample taken while the VPN was up.
+            val text = be.mygod.vpnhotspot.xray.XrayController.logExcerpt("phone.log") +
+                "\n\n---- traffic ----\n" + TrafficWatch.read(context).takeLast(12000)
             val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
             cm.setPrimaryClip(android.content.ClipData.newPlainText("Vpnify log", text))
             logNote = "Copied"
