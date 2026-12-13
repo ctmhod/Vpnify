@@ -61,6 +61,10 @@ fun SettingsScreen(onBack: () -> Unit) {
     Column(Modifier.fillMaxSize().background(Color.White).verticalScroll(rememberScrollState())) {
         ScreenBar(title = "Settings", onBack = onBack)
         Spacer(Modifier.height(12.dp))
+        Text(
+            "General", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Ink,
+            modifier = Modifier.padding(start = 22.dp, top = 6.dp, bottom = 6.dp),
+        )
         ListRow(
             kind = Glyph.Shield,
             title = "Connect automatically",
@@ -94,55 +98,7 @@ fun SettingsScreen(onBack: () -> Unit) {
             Text("About", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f))
             Text(BuildConfig.VERSION_NAME, fontSize = 13.sp, color = Faint)
         }
-        ListRow(
-            kind = Glyph.Download,
-            title = "Check updates",
-            subtitle = updateNote.ifBlank { "Look for a newer version and install it" },
-            onClick = {
-                val activity = context.findActivity()
-                if (activity == null) { updateNote = "Could not open the installer here"; return@ListRow }
-                if (AppUpdateHelper.isDownloading) return@ListRow
-                AppUpdateHelper.pendingInstall?.takeIf { it.exists() }?.let { file ->
-                    if (AppUpdateHelper.canInstallPackages(activity)) AppUpdateHelper.installApk(activity, file)
-                    else AppUpdateHelper.openInstallPermission(activity)
-                    return@ListRow
-                }
-                if (working) return@ListRow
-                working = true
-                updateNote = "Checking..."
-                AppUpdateHelper.listener = object : AppUpdateHelper.Listener {
-                    override fun onProgress(percent: Int) {
-                        updateNote = if (percent >= 0) "Downloading... $percent%" else "Downloading..."
-                    }
-                    override fun onDone(file: java.io.File) {
-                        working = false
-                        updateNote = ""
-                        if (AppUpdateHelper.canInstallPackages(activity)) AppUpdateHelper.installApk(activity, file)
-                        else {
-                            updateNote = "Allow installs, then tap again"
-                            AppUpdateHelper.openInstallPermission(activity)
-                        }
-                    }
-                    override fun onFailed() {
-                        working = false
-                        updateNote = "Could not download the update. Check your connection."
-                    }
-                }
-                scope.launch {
-                    val release = withContext(Dispatchers.IO) { AppUpdateHelper.fetchLatestRelease() }
-                    working = false
-                    when {
-                        release == null -> updateNote = "No connection. Could not check for updates."
-                        !AppUpdateHelper.isNewer(release.versionName, BuildConfig.VERSION_NAME) ->
-                            updateNote = "You are on the latest version"
-                        else -> {
-                            updateNote = "Downloading..."
-                            AppUpdateHelper.startDownload(context, release)
-                        }
-                    }
-                }
-            },
-        )
+        UpdateRow()
         ListRow(Glyph.Code, "Source code", "github.com/ctmhod/Vpnify", onClick = { open("https://github.com/ctmhod/Vpnify") })
         ListRow(Glyph.Flag, "Report issue", "github.com/ctmhod/Vpnify/issues", onClick = { open("https://github.com/ctmhod/Vpnify/issues") })
         ListRow(Glyph.Mail, "Contact developer", "@ctmhod on Telegram", onClick = { open("https://t.me/ctmhod") })
@@ -180,12 +136,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                 val valid = v.isEmpty() || (if (v.contains(':')) v.matches(Regex("^[0-9A-Fa-f:]{2,45}$")) && v.count { it == ':' } >= 2
                     else v.split('.').size == 4 && v.split('.').all { p -> p.isNotEmpty() && p.length <= 3 && p.all { it.isDigit() } && p.toInt() in 0..255 })
                 if (!valid) dnsError = "That is not an IPv4 or IPv6 address"
-                else {
-                    val clean = v.ifEmpty { "8.8.8.8" }
-                    AppSettings.dns = clean
-                    dnsValue = clean
-                    dnsOpen = false
-                }
+                else { val clean = v.ifEmpty { "8.8.8.8" }; AppSettings.dns = clean; dnsValue = clean; dnsOpen = false }
             }) { Text("Save", color = Blue, fontWeight = FontWeight.Bold) }
         },
         dismissButton = { TextButton(onClick = { dnsOpen = false }) { Text("Cancel", color = Muted) } },

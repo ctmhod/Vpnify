@@ -16,8 +16,8 @@ android {
         applicationId = "app.vpnify"
         minSdk = 29
         targetSdk = 37
-        versionCode = 10600
-        versionName = "1.0.6"
+        versionCode = 10700
+        versionName = "1.0.7"
         ndk {
             abiFilters += listOf("arm64-v8a")
         }
@@ -62,7 +62,6 @@ dependencies {
     implementation(platform(libs.compose.bom))
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-core")
-    implementation("androidx.core:core-splashscreen:1.0.1")
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation(libs.activity.compose)
     implementation(libs.core)

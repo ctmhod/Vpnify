@@ -248,7 +248,9 @@ class PhoneVpnService : VpnService() {
     private fun startTunnel(port: Int, allowList: Boolean) {
         stopTunnel()
         val b = Builder().setSession("Vpnify").setMtu(1400)
-            .addAddress("198.18.0.1", 32).addAddress("fc00::1", 128)
+            // IPv4 only. The tunnel carries no IPv6, so advertising an IPv6 address and a ::/0 route only
+            // makes apps try IPv6 first and hang; Google and Play are the ones that do not fall back.
+            .addAddress("198.18.0.1", 32)
             // One resolver only, the one the tunnel answers itself. A second, public resolver here sends
             // lookups into the tunnel as plain UDP, and if that path is not carried the phone reports
             // "connected, no internet" even though the VPN is up.
@@ -265,7 +267,6 @@ class PhoneVpnService : VpnService() {
             check(n > 0) { "no apps to route" }
         } else b.addDisallowedApplication(packageName)
         for ((ip, len) in PhoneVpn.routes()) b.addRoute(ip, len)
-        b.addRoute("::", 0)
         val fd = b.establish() ?: error("Android refused the VPN interface")
         tun = fd
         val cfg = File(getDir("xray", MODE_PRIVATE), "tun.yml")
@@ -273,7 +274,6 @@ class PhoneVpnService : VpnService() {
             tunnel:
               mtu: 1400
               ipv4: 198.18.0.1
-              ipv6: 'fc00::1'
             socks5:
               port: $port
               address: 127.0.0.1

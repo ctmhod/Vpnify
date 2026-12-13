@@ -474,7 +474,7 @@ private fun MainScreen(
                 Spacer(Modifier.width(8.dp))
                 Text("Measuring...", fontSize = 13.sp, color = Faint)
             } else {
-                LineIcon(Glyph.Download, Faint, 15.dp, 1.5.dp)
+                LineIcon(Glyph.Bolt, Faint, 15.dp, 1.5.dp)
                 Spacer(Modifier.width(7.dp))
                 Text(pingText.ifBlank { "Test ping" }, fontSize = 13.sp, color = Faint)
             }
@@ -563,7 +563,7 @@ private fun ShareScreen(server: XrayServer, onBack: () -> Unit, onEdit: () -> Un
             Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(30.dp))
             Box(Modifier.clip(RoundedCornerShape(24.dp)).background(Tint).padding(18.dp)) {
                 if (qr != null) Image(
                     qr.asImageBitmap(), contentDescription = "QR code for this server",
@@ -596,7 +596,6 @@ private fun ShareScreen(server: XrayServer, onBack: () -> Unit, onEdit: () -> Un
                 val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 cm.setPrimaryClip(ClipData.newPlainText("Vpnify server", link))
             }
-            GhostButton("Edit this server") { onEdit() }
         }
     }
 }

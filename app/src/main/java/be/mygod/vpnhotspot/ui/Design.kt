@@ -49,7 +49,7 @@ internal val Green = Color(0xFF2FBF71)
 internal val Hair = Color(0xFFE8EEF7)
 
 /** Line icons drawn by hand, so every screen uses the same set and the same stroke. */
-enum class Glyph { Qr, Link, Copy, Theme, Download, Code, Flag, Mail, Info, Shield }
+enum class Glyph { Qr, Link, Copy, Theme, Download, Code, Flag, Mail, Info, Shield, Bolt }
 
 @Composable
 internal fun LineIcon(kind: Glyph, tint: Color = Blue, size: Dp = 24.dp, stroke: Dp = 1.8.dp) {
@@ -111,6 +111,13 @@ internal fun LineIcon(kind: Glyph, tint: Color = Blue, size: Dp = 24.dp, stroke:
                 drawCircle(tint, radius = s * 0.36f, style = Stroke(w))
                 line(s * 0.5f, s * 0.44f, s * 0.5f, s * 0.68f)
                 drawCircle(tint, radius = w * 0.6f, center = Offset(s * 0.5f, s * 0.32f))
+            }
+            Glyph.Bolt -> {
+                val p = Path().apply {
+                    moveTo(s * 0.56f, s * 0.10f); lineTo(s * 0.28f, s * 0.54f); lineTo(s * 0.47f, s * 0.54f)
+                    lineTo(s * 0.42f, s * 0.90f); lineTo(s * 0.72f, s * 0.44f); lineTo(s * 0.52f, s * 0.44f); close()
+                }
+                drawPath(p, tint)
             }
             Glyph.Shield -> {
                 val p = Path().apply {

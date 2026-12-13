@@ -1,5 +1,10 @@
 package be.mygod.vpnhotspot.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -17,26 +22,28 @@ import androidx.compose.ui.window.DialogProperties
 import be.mygod.vpnhotspot.xray.XrayServer
 
 @Composable
+private fun FieldLabel(text: String) {
+    Text(text, fontSize = 12.sp, color = Muted, fontWeight = FontWeight.Medium,
+        modifier = Modifier.padding(start = 4.dp, bottom = 6.dp))
+}
+
+@Composable
 private fun Pick(label: String, value: String, options: List<String>, emptyLabel: String = "none",
                  mod: Modifier = Modifier, onPick: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
-    Box(mod) {
-        OutlinedTextField(
-            value = value.ifEmpty { emptyLabel },
-            onValueChange = {},
-            readOnly = true,
-            label = { Text(label) },
-            trailingIcon = { Text("\u25BE") },
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
-            textStyle = MaterialTheme.typography.bodyMedium,
-        )
-        Box(
-            Modifier
-                .matchParentSize()
-                .semantics { contentDescription = "$label: ${value.ifEmpty { emptyLabel }}" }
-                .clickable { open = true },
-        )
+    Column(mod) {
+        FieldLabel(label)
+        Box {
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Tint)
+                    .clickable { open = true }.padding(horizontal = 14.dp, vertical = 15.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(value.ifEmpty { emptyLabel }, fontSize = 16.sp, color = Ink, modifier = Modifier.weight(1f))
+                Text("\u25BE", fontSize = 13.sp, color = Muted)
+            }
+            Box(Modifier.matchParentSize().semantics { contentDescription = "$label: ${value.ifEmpty { emptyLabel }}" })
+        }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             options.forEach { o -> DropdownMenuItem(text = { Text(o.ifEmpty { emptyLabel }) }, onClick = { onPick(o); open = false }) }
         }
@@ -47,9 +54,11 @@ private fun Pick(label: String, value: String, options: List<String>, emptyLabel
 private fun SectionHeader(text: String) {
     Text(
         text,
-        modifier = Modifier.padding(top = 6.dp),
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = Faint,
+        letterSpacing = 1.sp,
+        modifier = Modifier.padding(start = 4.dp, top = 16.dp, bottom = 2.dp),
     )
 }
 
@@ -60,19 +69,36 @@ fun ServerEditor(start: XrayServer, inUse: Boolean, onClose: () -> Unit, onSave:
     var port by remember { mutableStateOf(start.port.toString()) }
     var error by remember { mutableStateOf<String?>(null) }
     @Composable fun field(label: String, v: String, set: (String) -> Unit, mod: Modifier = Modifier.fillMaxWidth()) =
-        OutlinedTextField(value = v, onValueChange = set, label = { Text(label) }, modifier = mod, singleLine = true)
+        Column(mod) {
+            FieldLabel(label)
+            androidx.compose.foundation.text.BasicTextField(
+                value = v,
+                onValueChange = set,
+                singleLine = true,
+                textStyle = androidx.compose.ui.text.TextStyle(fontSize = 16.sp, color = Ink),
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Tint)
+                    .padding(horizontal = 14.dp, vertical = 16.dp),
+            )
+        }
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = onClose) { Text("Close") }
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Close", fontSize = 16.sp, color = Muted,
+                        modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onClose).padding(8.dp))
                     Text(
                         if (isNew) "Add server by hand" else "Edit server (${s.protocol})",
                         Modifier.weight(1f),
-                        style = MaterialTheme.typography.titleMedium,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Ink,
                         textAlign = TextAlign.Center,
                     )
-                    Button(onClick = {
+                    Box(
+                        Modifier.clip(RoundedCornerShape(14.dp)).background(Blue).clickable {
                         val p = port.trim().toIntOrNull()
                         val msg = when {
                             s.host.isBlank() -> "Address is empty"
@@ -80,12 +106,14 @@ fun ServerEditor(start: XrayServer, inUse: Boolean, onClose: () -> Unit, onSave:
                             s.id.isBlank() -> "User ID is empty"
                             else -> null
                         }
-                        if (msg != null) { error = msg; return@Button }
+                        if (msg != null) { error = msg; return@clickable }
                         val out = s.copy(port = p!!, host = s.host.trim(), hostName = "", id = s.id.trim(), name = s.name.ifBlank { s.host })
                         if (XrayServer.parse(out.toLink()) == null) error = "These values do not make a valid link" else onSave(out)
-                    }) { Text("Save") }
+                    }.padding(horizontal = 18.dp, vertical = 10.dp),
+                    ) { Text("Save", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = androidx.compose.ui.graphics.Color.White) }
                 }
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 22.dp).padding(top = 8.dp, bottom = 26.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     if (inUse) Text("This server is connected. Saving applies the changes and reconnects the VPN.", style = MaterialTheme.typography.bodySmall)
                     error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     if (isNew) Pick("Protocol", s.protocol, listOf("vless", "vmess")) { s = s.copy(protocol = it) }
