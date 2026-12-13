@@ -18,7 +18,7 @@ class MainActivity : ComponentActivity() {
                     statusBarStyle = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
                     navigationBarStyle = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT))
             }
-            VpnHotspotTheme { VpnScreen() }
+            VpnHotspotTheme { VpnScreen(); be.mygod.vpnhotspot.ui.AppUpdateHost() }
         }
     }
 }
