@@ -139,16 +139,13 @@ private class CameraHolder(
             val chars = manager.getCameraCharacteristics(id)
             val map = chars.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
             val sizes = map?.getOutputSizes(ImageFormat.YUV_420_888)?.toList().orEmpty()
-            val pick = sizes.filter { it.width <= 1280 && it.height <= 960 }
-                .maxByOrNull { it.width * it.height }
+            val pick = sizes.filter { it.width <= 1280 && it.height <= 960 }.maxByOrNull { it.width * it.height }
                 ?: android.util.Size(640, 480)
             surfaceTexture.setDefaultBufferSize(pick.width, pick.height)
             val preview = Surface(surfaceTexture)
             val r = ImageReader.newInstance(pick.width, pick.height, ImageFormat.YUV_420_888, 2)
-            // Turn the preview the right way up for the screen, and fill the view without stretching.
             val sensor = chars.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90
-            val rotation = context.display?.rotation ?: android.view.Surface.ROTATION_0
-            val degrees = when (rotation) {
+            val degrees = when (context.display?.rotation ?: android.view.Surface.ROTATION_0) {
                 android.view.Surface.ROTATION_90 -> 90
                 android.view.Surface.ROTATION_180 -> 180
                 android.view.Surface.ROTATION_270 -> 270
@@ -178,8 +175,8 @@ private class CameraHolder(
                         val w = image.width
                         val h = image.height
                         val stride = plane.rowStride
-                        // Copy row by row: the plane usually has padding, and handing ZXing the raw buffer
-                        // with the wrong width is what turns the picture into noise.
+                        // Row by row: the plane has padding, and handing ZXing the raw buffer with the wrong
+                        // width is what turned the picture into noise.
                         val data = ByteArray(w * h)
                         val row = ByteArray(stride)
                         for (y in 0 until h) {
