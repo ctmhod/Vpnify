@@ -12,6 +12,10 @@ jobs:
           distribution: temurin
           java-version: 17
       - uses: android-actions/setup-android@v3
+        with:
+          # The deprecated "tools" package is gone from the SDK repository, and the
+          # action's default package list still asks for it and fails.
+          packages: 'platform-tools'
       - uses: gradle/actions/setup-gradle@v4
       - name: Install Android SDK packages
         run: sdkmanager "platforms;android-37.0" "build-tools;37.0.0" "ndk;29.0.14206865"

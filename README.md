@@ -10,7 +10,7 @@ Vpnify is a small Android app that does one thing: a VLESS or VMess VPN. Paste a
 
 Get the latest signed APK from the [download page](https://ctmhod.github.io/Vpnify/) or from [Releases](https://github.com/ctmhod/Vpnify/releases). Android 10 or newer.
 
-Each release has a single file, `Vpnify-vX.Y.Z.apk`, plus a copy under the fixed name `Vpnify.apk` so the download page can always link to the newest one. This build is for 64-bit ARM phones (`arm64-v8a`), which is every Android phone made in the last several years.
+Each release has a single file, `Vpnify.apk`, so the download page can always link to the newest one. That one file carries the native libraries for 64-bit ARM, 32-bit ARM and x86_64 phones (`arm64-v8a`, `armeabi-v7a`, `x86_64`), so it installs on any of them.
 
 ## Features
 
