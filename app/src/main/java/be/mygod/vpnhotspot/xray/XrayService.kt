@@ -26,8 +26,8 @@ class XrayService : Service() {
   PendingIntent.getActivity(this, 0, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         }
         val n = Notification.Builder(this, CHANNEL)
-  .setContentTitle("Routify is on")
-  .setContentText("Routify is running in the background. Tap to open.")
+  .setContentTitle("Vpnify is on")
+  .setContentText("Vpnify is running in the background. Tap to open.")
   .setSmallIcon(R.drawable.ic_route)
   .setOngoing(true)
   .setContentIntent(open)
@@ -38,7 +38,7 @@ class XrayService : Service() {
     }
 
     companion object {
-        private const val CHANNEL = "routify_connection"
+        private const val CHANNEL = "vpnify_connection"
         private const val ID = 1701
         @Volatile private var generation = 0
         @Volatile private var pending = false

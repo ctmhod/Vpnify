@@ -573,7 +573,7 @@ object XrayController {
                     true
                 } catch (_: Throwable) { false }
                 appendLog("The link's name (sni=$tlsName) differs from the server name ${s.hostName}. The certificate is valid for ${s.hostName}" +
-                    (if (trusted) " and trusted by Android" else " but its issuer is not in Android's trust list") + ", so Routify accepts exactly this certificate.")
+                    (if (trusted) " and trusted by Android" else " but its issuer is not in Android's trust list") + ", so Vpnify accepts exactly this certificate.")
             }
             val hex = java.security.MessageDigest.getInstance("SHA-256").digest(leaf).joinToString("") { "%02x".format(it) }
             appendLog("Untrusted certificates allowed: pinned the server certificate (${hex.take(12)}...)")
@@ -705,7 +705,7 @@ object XrayController {
             "certificate has expired" in errs -> "the server's security certificate has expired. Renew it, use a new link, or (own server only) turn on Settings > Allow untrusted server certificate."
             "certificate is valid for" in errs -> {
                 val m = Regex("certificate is valid for (.+?),? not ([^\\s\\]]+)").find(errs)
-                if (m != null) "the server's certificate is for \"${m.groupValues[1]}\" but Routify asked for \"${m.groupValues[2]}\". If that name is wrong, check sni= and host= in the link."
+                if (m != null) "the server's certificate is for \"${m.groupValues[1]}\" but Vpnify asked for \"${m.groupValues[2]}\". If that name is wrong, check sni= and host= in the link."
                 else "the server's security certificate is not valid for this name."
             }
             "unknown authority" in errs -> "the server's certificate is not trusted (self-made or incomplete chain). Use a new link, or (own server only) turn on Settings > Allow untrusted server certificate."
