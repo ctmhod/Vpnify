@@ -75,7 +75,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           VER=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -1)
-          NOTES="IPv6 no longer leaks outside the VPN. Every IPv6 packet now goes into the tunnel and stops there, so a site only ever sees the server's address. IPv4 is unchanged. Same signing key, so it installs over 1.0.26."
+          NOTES="IPv6 answers instantly now: DNS gives apps IPv4 addresses only, so nothing waits on an IPv6 timeout. IPv6 still never leaves the VPN, and IPv4 is unchanged. Same signing key, so it installs over 1.0.27."
           if gh release view "v$VER" >/dev/null 2>&1; then
             gh release upload "v$VER" out/Vpnify.apk --clobber
           else

@@ -500,11 +500,24 @@ object XrayController {
                 .put("settings", JSONObject().put("network", "udp").put("followRedirect", true))
                 .put("streamSettings", JSONObject().put("sockopt", JSONObject().put("tproxy", "tproxy"))))
         }
-        return JSONObject()
+        val json = JSONObject()
             .put("log", JSONObject().put("loglevel", logLevel))
             .put("inbounds", inbounds)
             .put("outbounds", JSONArray().put(server.outbound(mark = !proxy && !phone)))
-            .toString()
+        if (phone) {
+            // The tunnel carries IPv4 only (IPv6 is stopped inside it, see PhoneVpnService), so this device must never
+            // be handed an IPv6 address: an app that gets one tries it first and waits for a timeout, which looks like
+            // "the internet stopped working". Answering DNS with IPv4 records only makes every app go straight to
+            // IPv4, the path that works, instead of failing over after a wait.
+            json.put("dns", JSONObject().put("servers", JSONArray().put("1.1.1.1").put("8.8.8.8"))
+                .put("queryStrategy", "UseIPv4"))
+            json.put("outbounds", JSONArray().put(server.outbound(mark = false))
+                .put(JSONObject().put("tag", "dns-out").put("protocol", "dns")
+                    .put("settings", JSONObject().put("nonIPQuery", "drop"))))
+            json.put("routing", JSONObject().put("rules", JSONArray().put(JSONObject()
+                .put("type", "field").put("port", 53).put("outboundTag", "dns-out"))))
+        }
+        return json.toString()
     }
 
 
