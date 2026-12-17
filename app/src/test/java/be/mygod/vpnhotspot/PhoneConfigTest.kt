@@ -11,9 +11,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * The config the app hands to the engine for this device, checked line by line: QUIC refused, DNS answered, IPv6
- * stopped, UDP still available on the local proxy. This is the part that decides whether a browser can open
- * facebook.com, so it is worth a test of its own.
+ * The config the app hands to the engine for this device, checked line by line: no routing that could touch UDP, one
+ * outbound, multiplexing on with room for UDP inside it, and the local proxy carrying UDP so DNS and QUIC get out.
+ * This is the part that decides whether a browser opens a page, so it is worth a test of its own.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [33])
