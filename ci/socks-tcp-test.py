@@ -13,16 +13,27 @@ import sys
 import threading
 import time
 
+def recv_exact(s, n):
+    """A proxy reply can arrive in pieces, so the exact number of bytes is what gets read."""
+    buf = b""
+    while len(buf) < n:
+        chunk = s.recv(n - len(buf))
+        if not chunk:
+            raise RuntimeError("the proxy closed the connection after %d of %d bytes" % (len(buf), n))
+        buf += chunk
+    return buf
+
 def socks_connect(host, port, target, target_port, timeout=30.0):
     s = socket.create_connection((host, port), timeout=timeout)
     s.sendall(b"\x05\x01\x00")
-    if s.recv(2) != b"\x05\x00":
-        raise RuntimeError("the proxy refused the SOCKS handshake")
+    hello = recv_exact(s, 2)
+    if hello != b"\x05\x00":
+        raise RuntimeError("the proxy answered the SOCKS handshake with %s" % hello.hex())
     name = target.encode()
     s.sendall(b"\x05\x01\x00\x03" + bytes([len(name)]) + name + struct.pack("!H", target_port))
-    rep = s.recv(10)
-    if len(rep) < 10 or rep[1] != 0:
-        raise RuntimeError("the proxy refused %s:%d (code %s)" % (target, target_port, rep[1] if len(rep) > 1 else "?"))
+    rep = recv_exact(s, 10)
+    if rep[1] != 0:
+        raise RuntimeError("the proxy refused %s:%d (code %d)" % (target, target_port, rep[1]))
     return s
 
 def fetch(host, port, target, path, limit, results, key):

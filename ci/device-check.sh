@@ -92,7 +92,9 @@ run_one() { # $1 = name, $2 = link
   echo "DNS over UDP to the tunnel's resolver 198.18.0.2:53:"
   # Every one of these is bounded: a netcat that never returns must not hold the run.
   timeout 40 adb shell "cat /data/local/tmp/dnsq.bin | $NC -u -w 6 198.18.0.2 53 | od -An -tx1 | head -4" | tr -d '\r'
-  YT_IP=$(getent hosts www.youtube.com | awk '{print $1}' | head -1)
+  # IPv4 on purpose: the tunnel carries IPv4 only, so an IPv6 literal here would say nothing about it.
+  YT_IP=$(getent ahostsv4 www.youtube.com | awk '{print $1; exit}')
+  echo "youtube.com over IPv4: ${YT_IP:-not resolved}"
   echo "QUIC version-negotiation probe to $YT_IP:443:"
   timeout 30 adb shell "printf '%b' '\\300\\032\\052\\072\\01012345678\\010abcdefgh' > /data/local/tmp/quic.bin; head -c 1168 /dev/zero >> /data/local/tmp/quic.bin; wc -c < /data/local/tmp/quic.bin"
   timeout 40 adb shell "cat /data/local/tmp/quic.bin | $NC -u -w 8 $YT_IP 443 | od -An -tx1 | head -4" | tr -d '\r'
