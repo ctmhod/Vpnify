@@ -17,7 +17,7 @@ android {
         minSdk = 29
         targetSdk = 37
         versionCode = 105100
-        versionName = "1.0.1"
+        versionName = "1.0.0"
         ndk {
             // One universal APK: 64-bit ARM, 32-bit ARM and x86_64.
             abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")

@@ -246,20 +246,9 @@ object VpnEngine {
                     XrayController.appendLog("Background check: the saved setting is the fastest (${found.kbps} kbps)")
                     return@launch
                 }
-                if (!clearlyFaster(found.kbps, found.savedKbps)) {
-                    XrayController.appendLog("Background check: \"${found.label}\" is not clearly faster " +
-                        "(${found.kbps} vs ${found.savedKbps} kbps), the saved setting stays")
-                    return@launch
-                }
-                XrayController.appendLog("Background check: \"${found.label}\" is faster " +
-                    "(${found.kbps} vs ${found.savedKbps} kbps); saving it and switching once")
-                XrayController.saveLinks(XrayController.savedLinks().map {
-                    if (it == server.toLink()) found.server.toLink() else it
-                })
-                if (_connected.value && lastServer?.toLink() == server.toLink()) {
-                    disconnect()
-                    connect(found.server)
-                }
+                // Nothing is saved and nothing is switched: the server he typed stays exactly as he typed it.
+                XrayController.appendLog("Background check: \"${found.label}\" measured ${found.kbps} kbps " +
+                    "against ${found.savedKbps} kbps; the saved setting is left alone")
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {

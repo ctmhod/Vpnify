@@ -402,8 +402,7 @@ object XrayController {
                 val (bad, _) = try { trial(v, lib, quick = true, deadline = deadline) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Throwable) { "error ${e.javaClass.simpleName}" to "" }
                 if (bad.isEmpty()) {
                     markVerified(v)
-                    if (label != "as saved") appendLog("Auto-check: the saved settings got no data back, but \"$label\" works. Using and saving it.")
-                    else appendLog("Auto-check: the saved settings work.")
+                    appendLog("Auto-check: the saved settings work.")
                     return@withContext v
                 }
                 appendLog("Auto-check: $label failed: ${be.mygod.vpnhotspot.util.AppLog.redact(bad)}")
@@ -423,17 +422,9 @@ object XrayController {
      * candidate needs. The first of each link wins, so the order stays as it is.
      */
     internal fun candidates(server: XrayServer): List<Pair<String, XrayServer>> {
-        val list = mutableListOf<Pair<String, XrayServer>>("as saved" to server)
-        if (server.network == "ws" && server.security == "tls" && server.alpn != "http/1.1") list += "ALPN http/1.1" to server.copy(alpn = "http/1.1")
-        if (server.mux) list += "multiplexing off" to server.copy(mux = false)
-        if (server.network == "ws" && server.security == "tls") {
-            if (server.alpn != "http/1.1") list += "ALPN http/1.1, multiplexing off" to server.copy(alpn = "http/1.1", mux = false)
-            if (server.fingerprint != "chrome") list += "fingerprint chrome" to server.copy(fingerprint = "chrome", mux = false)
-            list += "fingerprint go" to server.copy(fingerprint = "go", mux = false)
-        }
-        val unique = mutableListOf<Pair<String, XrayServer>>()
-        for (pair in list) if (unique.none { it.second.toLink() == pair.second.toLink() }) unique += pair
-        return unique
+        // Mahmoud's rule: nothing may change how the app presents itself to the server on its own. No other ALPN,
+        // no other fingerprint, no other multiplexing — not even for one session. The check tests what he saved.
+        return listOf("as saved" to server)
     }
 
     /** What the background measurement found: the fastest setting that carried data, and how the saved one did. */
@@ -678,10 +669,17 @@ object XrayController {
             .put("log", JSONObject().put("loglevel", if (phone) "info" else logLevel))
             .put("inbounds", inbounds)
             .put("outbounds", JSONArray().put(server.outbound(mark = !proxy && !phone)))
-        // The phone engine is exactly Routify's: one SOCKS inbound and the server, and nothing else. No DNS
-        // takeover, no blackhole and no routing rules, because that is the shape that works on Mahmoud's network.
-        // DNS from apps is answered by the tunnel's own resolver (198.18.0.2, see PhoneVpnService) and travels
-        // through the tunnel like any other traffic.
+        if (phone) {
+            // Routify's shape, plus one thing Routify does not do: IPv6 is refused instead of leaking out beside the
+            // tunnel. DNS is not touched — it is answered by the tunnel's own resolver (198.18.0.2, see
+            // PhoneVpnService) and travels through the tunnel like any other traffic, which is what works on his
+            // network. No port rule and no DNS takeover may be added here.
+            json.put("outbounds", JSONArray().put(server.outbound(mark = false))
+                .put(JSONObject().put("tag", "block").put("protocol", "blackhole")))
+            json.put("routing", JSONObject().put("rules", JSONArray()
+                .put(JSONObject().put("type", "field").put("ip", JSONArray().put("::/0"))
+                    .put("outboundTag", "block"))))
+        }
         return json.toString()
     }
 
