@@ -562,7 +562,7 @@ object XrayController {
         set(v) = prefs.edit().putString("log_level", v).apply()
     val LOG_LEVELS = listOf("warning", "info", "debug")
 
-    private fun config(server: XrayServer, proxy: Boolean = false, phone: Boolean = false): String {
+    internal fun config(server: XrayServer, proxy: Boolean = false, phone: Boolean = false): String {
         val inbounds = JSONArray()
         if (phone) {
             inbounds.put(JSONObject().put("tag", "socks-in").put("port", PHONE_PORT).put("listen", "127.0.0.1")
@@ -606,6 +606,12 @@ object XrayController {
                 // letting it wait for a server that has no IPv6, so an app falls back to IPv4 in the same moment.
                 .put(JSONObject().put("tag", "block").put("protocol", "blackhole")))
             json.put("routing", JSONObject().put("rules", JSONArray()
+                // QUIC does not survive this tunnel, so a browser's attempt on UDP 443 is refused right here instead of
+                // being carried and failing halfway: the browser sees QUIC is not there and loads the page over TCP,
+                // which works. This is why facebook.com stopped coming back as a QUIC error. DNS below is UDP too and
+                // is answered as before.
+                .put(JSONObject().put("type", "field").put("network", "udp").put("port", 443)
+                    .put("outboundTag", "block"))
                 .put(JSONObject().put("type", "field").put("port", 53).put("outboundTag", "dns-out"))
                 .put(JSONObject().put("type", "field").put("ip", JSONArray().put("::/0"))
                     .put("outboundTag", "block"))))
