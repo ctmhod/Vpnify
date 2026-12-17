@@ -43,6 +43,27 @@ class PhoneConfigTest {
         assertEquals("vless", outs.getJSONObject(0).getString("protocol"))
     }
 
+
+    @Test
+    fun multiplexingIsOnWithoutTheLinkSayingSo() {
+        // Routify 1.0.1 turned multiplexing on by default: a page opened during a download must not wait for its own
+        // TCP+TLS+WebSocket handshake. A saved link that never mentions mux gets it, with room for UDP inside it.
+        val c = config().getJSONArray("outbounds").getJSONObject(0)
+        assertTrue("the outbound must multiplex", c.has("mux"))
+        val mux = c.getJSONObject("mux")
+        assertTrue("multiplexing must be enabled", mux.getBoolean("enabled"))
+        assertEquals("eight streams at a time", 8, mux.getInt("concurrency"))
+        assertEquals("and eight UDP streams, which is how QUIC travels inside it", 8, mux.getInt("xudpConcurrency"))
+    }
+
+    @Test
+    fun aLinkThatSaysNoMuxKeepsItOff() {
+        // The link is the only thing that may turn it off, and it says so itself.
+        val off = server().copy(mux = false)
+        val c = JSONObject(XrayController.config(off, phone = true)).getJSONArray("outbounds").getJSONObject(0)
+        assertTrue("nothing may be added to a link that asked for no multiplexing", !c.has("mux"))
+    }
+
     @Test
     fun theLocalProxyStillCarriesUdp() {
         val inbound = config().getJSONArray("inbounds").getJSONObject(0)
