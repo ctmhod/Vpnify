@@ -18,7 +18,32 @@ jobs:
           packages: 'platform-tools'
       - uses: gradle/actions/setup-gradle@v6
       - name: Install the SDK packages the app needs
-        run: sdkmanager "platforms;android-37.0" "build-tools;37.0.0"
+        run: sdkmanager "platforms;android-37.0" "build-tools;37.0.0" "ndk;29.0.14206865"
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache: false
+      # The engines are not in the repository; the release build compiles them. Here only the emulator's own
+      # architecture is built, so the app under test runs the same code the release ships.
+      - name: Build the engine for x86_64
+        run: |
+          TAG=v26.11.9
+          git clone --depth 1 --branch $TAG https://github.com/XTLS/Xray-core /tmp/xray
+          mkdir -p $GITHUB_WORKSPACE/app/src/main/jniLibs/x86_64
+          cd /tmp/xray
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-s -w -buildid=" -o /tmp/xray-x86_64 ./main
+          cp /tmp/xray-x86_64 $GITHUB_WORKSPACE/app/src/main/jniLibs/x86_64/libxray.so
+      - name: Build the tunnel for x86_64
+        run: |
+          mkdir -p /tmp/hevb
+          git clone --recursive https://github.com/heiher/hev-socks5-tunnel /tmp/hevb/jni
+          cd /tmp/hevb/jni && git checkout -q d8a32b2 && git submodule update --init --recursive && cd /tmp/hevb
+          NDK_DIR=$(ls -d $ANDROID_HOME/ndk/* | head -1)
+          $NDK_DIR/ndk-build NDK_PROJECT_PATH=/tmp/hevb APP_BUILD_SCRIPT=/tmp/hevb/jni/Android.mk NDK_APPLICATION_MK=/tmp/hevb/jni/Application.mk -j4
+          mkdir -p $GITHUB_WORKSPACE/app/src/main/jniLibs/x86_64
+          cp /tmp/hevb/libs/x86_64/libhev-socks5-tunnel.so $GITHUB_WORKSPACE/app/src/main/jniLibs/x86_64/
+          ls -l $GITHUB_WORKSPACE/app/src/main/jniLibs/x86_64/
       - name: Build the debug APK
         run: ./gradlew :app:assembleDebug --no-daemon -Dorg.gradle.jvmargs="-Xmx4g"
       - name: Enable KVM
