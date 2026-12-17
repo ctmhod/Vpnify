@@ -44,6 +44,8 @@ run_one() { # $1 = name, $2 = link
   echo "================ $name ================"
   adb shell am force-stop "$PKG"
   adb shell pm clear "$PKG" >/dev/null 2>&1
+  # Keep Android's battery question out of the way so only the VPN consent remains.
+  adb shell dumpsys deviceidle whitelist +$PKG >/dev/null 2>&1
   prefs "$2"
   adb logcat -c
   adb shell am start -n "$PKG/be.mygod.vpnhotspot.MainActivity" >/dev/null
@@ -54,6 +56,9 @@ run_one() { # $1 = name, $2 = link
   for i in 1 2 3 4; do
     if tap text "OK" || tap text "ALLOW" || tap text "Allow" || tap text "Got it" || tap text "DENY"; then sleep 3; else break; fi
   done
+  # If a system question is still up, back out of it: the app must be the thing on screen.
+  if dump && grep -q 'Let app always run in background' /tmp/ui.xml; then adb shell input keyevent 4; sleep 2; fi
+  if dump && grep -q 'Let app always run in background' /tmp/ui.xml; then adb shell input tap 300 1178; sleep 2; fi
   sleep 30
   shot "$name-2-after"
   dump
