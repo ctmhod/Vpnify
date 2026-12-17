@@ -31,19 +31,11 @@ class BackgroundCheckTest {
     )
 
     @Test
-    fun theSettingsAreMeasuredInTheOriginalOrder() {
-        val labels = XrayController.candidates(ws()).map { it.first }
-        assertEquals(
-            listOf(
-                "as saved",
-                "ALPN http/1.1",
-                "multiplexing off",
-                "ALPN http/1.1, multiplexing off",
-                "fingerprint chrome",
-                "fingerprint go",
-            ),
-            labels,
-        )
+    fun nothingButTheSavedSettingsIsEverTried() {
+        // Mahmoud's rule: the app never presents itself to the server as anything but what he saved. No other ALPN,
+        // no other fingerprint, no other multiplexing — so the only thing measured is the link itself.
+        assertEquals(listOf("as saved"), XrayController.candidates(ws()).map { it.first })
+        assertEquals(listOf("as saved"), XrayController.candidates(ws().copy(mux = false)).map { it.first })
     }
 
     @Test
