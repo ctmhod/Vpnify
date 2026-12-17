@@ -23,8 +23,10 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Install Android SDK packages
         run: sdkmanager "platforms;android-37.0" "build-tools;37.0.0"
+      - name: Show the test task names
+        run: ./gradlew :app:tasks --all --no-daemon | grep -i test | head -40 || true
       - name: Run the tests
-        run: ./gradlew :app:testReleaseUnitTest --no-daemon -Dorg.gradle.jvmargs="-Xmx4g"
+        run: ./gradlew :app:test --no-daemon -Dorg.gradle.jvmargs="-Xmx4g"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
