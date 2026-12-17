@@ -35,19 +35,24 @@ PY
   echo "NOT FOUND desc '$1'"; return 1
 }
 adb shell am start -n "$PKG/be.mygod.vpnhotspot.MainActivity" >/dev/null
-sleep 8
+sleep 10
 shot 01-main
 tap_text "Add a server" || tap_text "Tap to add your server"
-sleep 3
+sleep 4
 shot 02-add-server
-tap_text "Paste a link" || tap_text "Paste from clipboard"
-sleep 3
+tap_text "Paste a link"
+sleep 4
 shot 03-paste
-adb shell input keyevent 4; sleep 1; adb shell input keyevent 4; sleep 2
-tap_desc "Settings" || tap_text "Settings"
+adb shell input keyevent 4
+sleep 2
+if ! tap_text "Cancel"; then adb shell input tap 540 400; fi
 sleep 3
+tap_desc "Settings" || tap_text "Settings"
+sleep 4
 shot 04-settings
-tap_text "About"
+adb shell input swipe 540 1900 540 700 400
+sleep 2
+adb shell input swipe 540 1900 540 900 400
 sleep 3
 shot 05-about
 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml shots/ui.xml >/dev/null 2>&1
