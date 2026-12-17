@@ -26,9 +26,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -52,7 +50,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -92,7 +89,6 @@ fun VpnScreen() {
     var confirmDelete by remember { mutableStateOf<Int?>(null) }
     var editing by remember { mutableStateOf<Int?>(null) }
     var pasteOpen by remember { mutableStateOf(false) }
-    var testOpen by remember { mutableStateOf(false) }
     var pingText by remember { mutableStateOf("") }
     var pinging by remember { mutableStateOf(false) }
     var pasteText by remember { mutableStateOf("") }
@@ -299,8 +295,6 @@ fun VpnScreen() {
                     Spacer(Modifier.height(12.dp))
                     HairLine()
                     Spacer(Modifier.height(4.dp))
-                    if (current != null) ListRow(Glyph.Bolt, "Test connection",
-                        "Tries the server and says where the problem is", onClick = { testOpen = true })
                     ListRow(Glyph.Qr, "Add a server", "Scan a code or paste a link", onClick = { screen = Screen.Add })
                     // Only when there is a server to share; with none, "Add a server" is the only row.
                     if (current != null) ListRow(Glyph.Link, "Share this server", "QR code, share sheet or copy the link",
@@ -344,17 +338,6 @@ fun VpnScreen() {
         }
         if (screen == Screen.Settings) {
             SettingsScreen(onBack = { screen = Screen.Main })
-        }
-        if (testOpen && current != null) {
-            TestSheet(
-                server = current,
-                onClose = { testOpen = false },
-                onApply = { picked ->
-                    save(links.map { if (it == current.toLink()) picked.toLink() else it }, selected)
-                    testOpen = false
-                    if (connected) scope.launch { VpnEngine.disconnect(); VpnEngine.connect(picked) }
-                },
-            )
         }
         if (screen == Screen.Scan) {
             ScanScreen(
@@ -631,83 +614,6 @@ private fun ShareScreen(server: XrayServer, onBack: () -> Unit, onEdit: () -> Un
             GhostButton("Copy link", Glyph.Copy) {
                 val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 cm.setPrimaryClip(ClipData.newPlainText("Vpnify server", link))
-            }
-        }
-    }
-}
-
-/**
- * The deep test behind "Test connection": every setting is tried with a real request, and each line is shown the moment
- * it is known. Nothing is saved until the person taps the setting that worked, so a test never changes his server.
- */
-@Composable
-private fun TestSheet(server: XrayServer, onClose: () -> Unit, onApply: (XrayServer) -> Unit) {
-    val lines = remember { mutableStateListOf<String>() }
-    val ui = rememberCoroutineScope()
-    var running by remember { mutableStateOf(true) }
-    var best by remember { mutableStateOf<XrayServer?>(null) }
-    var bestLabel by remember { mutableStateOf("") }
-    // Leaving the sheet cancels the test: the temporary engine is stopped by connectionTest's own finally block.
-    LaunchedEffect(server.toLink()) {
-        val out = try {
-            XrayController.connectionTest(server) { line -> ui.launch { lines.add(line) } }
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e
-        } catch (e: Throwable) {
-            lines.add("The test stopped: ${e.javaClass.simpleName}")
-            emptyList()
-        }
-        val pass = out.filter { it.ok }
-        val top = pass.maxByOrNull { it.kbps }
-        if (top != null && top.label != XrayController.SAVED_LABEL) {
-            best = top.server
-            bestLabel = top.label
-        }
-        running = false
-    }
-    androidx.compose.ui.window.Dialog(
-        onDismissRequest = onClose,
-        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
-    ) {
-        androidx.compose.material3.Surface(Modifier.fillMaxSize()) {
-            Column(Modifier.fillMaxSize().background(Background).statusBarsPadding().navigationBarsPadding()) {
-                ScreenBar(title = "Test connection", subtitle = server.name, onBack = onClose)
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
-                    lines.forEach { line ->
-                        val ok = line.startsWith("  WORKS")
-                        val bad = line.startsWith("  FAILS")
-                        val result = line.startsWith("Result")
-                        Text(
-                            line,
-                            fontSize = 13.sp,
-                            lineHeight = 19.sp,
-                            color = when {
-                                ok -> Green
-                                bad -> Danger
-                                result -> Ink
-                                else -> Muted
-                            },
-                            fontWeight = if (result) FontWeight.Bold else FontWeight.Normal,
-                            modifier = Modifier.padding(vertical = 3.dp),
-                        )
-                    }
-                    if (running) {
-                        Row(Modifier.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            CircularProgressIndicator(Modifier.size(14.dp), color = Blue, strokeWidth = 2.dp)
-                            Spacer(Modifier.width(8.dp))
-                            Text("Trying... this can take a minute", fontSize = 13.sp, color = Faint)
-                        }
-                    }
-                    Spacer(Modifier.height(16.dp))
-                }
-                Column(
-                    Modifier.padding(horizontal = 22.dp).padding(bottom = 18.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    val pick = best
-                    if (pick != null) PrimaryButton("Use \"$bestLabel\"") { onApply(pick) }
-                    GhostButton(if (running) "Stop" else "Done", onClick = onClose)
-                }
             }
         }
     }
