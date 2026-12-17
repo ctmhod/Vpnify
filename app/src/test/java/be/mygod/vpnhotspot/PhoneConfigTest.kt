@@ -30,24 +30,17 @@ class PhoneConfigTest {
 
     @Test
     fun nothingTouchesUdp() {
-        val rules = config().getJSONObject("routing").getJSONArray("rules")
-        for (i in 0 until rules.length()) {
-            assertTrue("no routing rule may select udp: $i", rules.getJSONObject(i).optString("network") != "udp")
-            assertTrue("no routing rule may name a port: $i", !rules.getJSONObject(i).has("port"))
-        }
+        // Routify's shape has no routing at all, so nothing can select, block or redirect UDP — QUIC included.
+        assertTrue("the phone engine must carry no routing rules", !config().has("routing"))
     }
 
     @Test
-    fun dnsTravelsThroughTheTunnelAndIpv6DoesNotLeak() {
-        // Routify's shape, which works on his network: no DNS takeover of the app's own.
+    fun thePhoneEngineIsRoutifysShape() {
         val c = config()
         assertTrue("no DNS block of the app's own", !c.has("dns"))
-        val rules = c.getJSONObject("routing").getJSONArray("rules")
-        assertEquals("exactly one rule: refuse IPv6", 1, rules.length())
-        assertEquals("::/0", rules.getJSONObject(0).getJSONArray("ip").getString(0))
-        assertEquals("block", rules.getJSONObject(0).getString("outboundTag"))
         val outs = c.getJSONArray("outbounds")
-        assertEquals("the server and the blackhole, nothing else", 2, outs.length())
+        assertEquals("exactly one outbound: the server", 1, outs.length())
+        assertEquals("vless", outs.getJSONObject(0).getString("protocol"))
     }
 
     @Test

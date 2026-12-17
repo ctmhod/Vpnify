@@ -669,17 +669,9 @@ object XrayController {
             .put("log", JSONObject().put("loglevel", if (phone) "info" else logLevel))
             .put("inbounds", inbounds)
             .put("outbounds", JSONArray().put(server.outbound(mark = !proxy && !phone)))
-        if (phone) {
-            // Routify's shape, plus one thing Routify does not do: IPv6 is refused instead of leaking out beside the
-            // tunnel. DNS is not touched — it is answered by the tunnel's own resolver (198.18.0.2, see
-            // PhoneVpnService) and travels through the tunnel like any other traffic, which is what works on his
-            // network. No port rule and no DNS takeover may be added here.
-            json.put("outbounds", JSONArray().put(server.outbound(mark = false))
-                .put(JSONObject().put("tag", "block").put("protocol", "blackhole")))
-            json.put("routing", JSONObject().put("rules", JSONArray()
-                .put(JSONObject().put("type", "field").put("ip", JSONArray().put("::/0"))
-                    .put("outboundTag", "block"))))
-        }
+        // The phone engine is Routify's, line for line: one SOCKS inbound and the server, and nothing else. No DNS
+        // takeover, no blackhole, no routing rules, and no IPv6 in the tunnel at all — that is the shape Mahmoud
+        // asked for after Routify worked on his network and this did not.
         return json.toString()
     }
 
