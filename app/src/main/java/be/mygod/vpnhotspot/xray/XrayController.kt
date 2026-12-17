@@ -712,6 +712,8 @@ object XrayController {
      */
     private fun prepareBinary(): String? {
         val direct = File(app.applicationInfo.nativeLibraryDir, "libxray.so")
+        appendLog("Engine binary: looking in " + app.applicationInfo.nativeLibraryDir + " (exists " + direct.exists() +
+            ", abis " + android.os.Build.SUPPORTED_ABIS.joinToString(",") + ")")
         if (direct.exists()) return direct.absolutePath
         return try {
             val abi = android.os.Build.SUPPORTED_ABIS.firstOrNull {
@@ -721,7 +723,11 @@ object XrayController {
             if (!out.exists() || out.length() == 0L) {
                 val apk = java.util.zip.ZipFile(app.applicationInfo.sourceDir)
                 try {
-                    val entry = apk.getEntry("lib/" + abi + "/libxray.so") ?: return null
+                    val entry = apk.getEntry("lib/" + abi + "/libxray.so")
+                    if (entry == null) {
+                        appendLog("Engine binary: " + app.applicationInfo.sourceDir + " has no lib/" + abi + "/libxray.so")
+                        return null
+                    }
                     apk.getInputStream(entry).use { input -> out.outputStream().use { input.copyTo(it) } }
                 } finally {
                     try { apk.close() } catch (_: Throwable) { }

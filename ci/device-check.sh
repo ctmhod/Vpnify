@@ -6,6 +6,10 @@ apk="$(find . -path '*/build/outputs/apk/debug/*.apk' | head -1)"
 [ -n "$apk" ] || { echo "No debug APK"; exit 1; }
 adb install -r --no-incremental "$apk" || exit 1
 PKG=app.vpnify
+echo "---- where the install keeps its files ----"
+adb shell pm path "$PKG"
+adb shell ls -l /data/app 2>/dev/null | head -3
+adb shell run-as "$PKG" ls -l 2>/dev/null | head -10
 shot() { adb exec-out screencap -p > "shots/$1.png"; echo "shot $1"; }
 dump() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1; }
 find_center() { # $1 = attribute (text|content-desc), $2 = value
