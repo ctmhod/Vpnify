@@ -38,6 +38,32 @@ object VpnEngine {
 
     fun setStatus(text: String) { _status.value = text }
 
+    /** A setting that works while the saved one does not. It is used for this session only, and written nowhere. */
+    class PendingFix(val saved: XrayServer, val working: XrayServer)
+
+    private val _pendingFix = MutableStateFlow<PendingFix?>(null)
+    val pendingFix: StateFlow<PendingFix?> get() = _pendingFix
+
+    /**
+     * Writes the setting that worked into the saved link. Only ever called from the button on the screen: nothing in
+     * the connection path writes a server's settings on its own.
+     */
+    fun keepPendingFix() {
+        val fix = _pendingFix.value ?: return
+        try {
+            XrayController.saveLinks(XrayController.savedLinks().map {
+                if (it == fix.saved.toLink()) fix.working.toLink() else it
+            })
+            XrayController.appendLog("The setting that worked was saved by the user")
+        } catch (e: Throwable) {
+            XrayController.appendLog("Could not save the setting: ${e.javaClass.simpleName}")
+        }
+        _pendingFix.value = null
+    }
+
+    /** Keeps the saved link as it is and stops asking about this one. */
+    fun dropPendingFix() { _pendingFix.value = null }
+
     @Volatile private var port = -1
     @Volatile private var watcher: Thread? = null
     @Volatile private var lastServer: XrayServer? = null
@@ -70,15 +96,21 @@ object VpnEngine {
             // Same pre-check Routify does before connecting: a server whose TLS name is wrong gets its certificate
             // pinned first, and the saved link is updated the same way. Every step it takes is shown on screen.
             val fixed = try {
-                XrayController.autoFix(server) { step -> if (!stale()) _status.value = step }.also { fixedServer ->
-                    if (fixedServer != server) XrayController.saveLinks(
-                        XrayController.savedLinks().map { l -> if (l == server.toLink()) fixedServer.toLink() else l })
-                }
+                XrayController.autoFix(server) { step -> if (!stale()) _status.value = step }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
                 XrayController.appendLog("Pre-check: ${e.javaClass.simpleName}")
                 server
+            }
+            // A setting that works is used for this session and written nowhere: the screen offers to keep it, and only
+            // a tap on that button saves it. An earlier offer stays up while the same server is reconnecting.
+            if (fixed != server) {
+                _pendingFix.value = PendingFix(server, fixed)
+            } else {
+                val pending = _pendingFix.value
+                if (pending != null && server.toLink() != pending.saved.toLink() && server.toLink() != pending.working.toLink())
+                    _pendingFix.value = null
             }
             if (stale()) { XrayController.appendLog("Connect: cancelled during the server check"); return false }
             _status.value = "بيشغّل محرك الاتصال…"
@@ -144,6 +176,7 @@ object VpnEngine {
     suspend fun disconnect() {
         // Anything already in flight belongs to before this tap: it must not bring the VPN back.
         epoch.incrementAndGet()
+        _pendingFix.value = null
         _busy.value = true
         try {
             _connected.value = false

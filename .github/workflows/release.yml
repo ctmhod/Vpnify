@@ -75,7 +75,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           VER=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -1)
-          NOTES="Tunnel MTU is 1280 instead of 1400: a 1400 byte packet left the phone at about 1480 bytes and networks with a lower limit dropped it, which is why pages kept loading forever while small things like chat worked. The connection screen now shows every step as it happens, and says in plain words why a server failed. Servers has a Test connection button that tries each setting with a real request and saves the one that works. The same settings are never tried twice. Messages are in Arabic. Installs over the previous build, same signing key."
+          NOTES="Tunnel MTU is 1280 instead of 1400: a 1400 byte packet left the phone at about 1480 bytes and networks with a lower limit dropped it, which is why pages kept loading forever while small things like chat worked. The connection screen now shows every step as it happens, and says in plain words why a server failed. Servers has a Test connection button that tries each setting with a real request and saves the one that works. The same settings are never tried twice. Messages are in Arabic. The app never changes a saved server by itself: if a different setting is what works, it asks first and saves only when you tap. Installs over the previous build, same signing key."
           if gh release view "v$VER" >/dev/null 2>&1; then
             gh release upload "v$VER" out/Vpnify.apk --clobber
           else

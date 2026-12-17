@@ -100,6 +100,7 @@ fun VpnScreen() {
     val connected by VpnEngine.connected.collectAsState()
     val busy by VpnEngine.busy.collectAsState()
     val engineStatus by VpnEngine.status.collectAsState()
+    val pendingFix by VpnEngine.pendingFix.collectAsState()
 
     var pendingServer by remember { mutableStateOf<XrayServer?>(null) }
     var permFlow by remember { mutableStateOf(false) }
@@ -222,6 +223,9 @@ fun VpnScreen() {
             connected = connected,
             busy = busy,
             status = engineStatus,
+            fixPending = pendingFix != null,
+            onSaveFix = { VpnEngine.keepPendingFix() },
+            onDropFix = { VpnEngine.dropPendingFix() },
             onChip = { screen = Screen.Servers },
             onEdit = { if (current != null) editing = selected },
             hasServer = current != null,
@@ -400,6 +404,9 @@ private fun MainScreen(
     onPing: () -> Unit,
     onCircle: () -> Unit,
     onSettings: () -> Unit,
+    fixPending: Boolean,
+    onSaveFix: () -> Unit,
+    onDropFix: () -> Unit,
 ) {
     Column(Modifier.fillMaxSize().padding(horizontal = 22.dp).padding(top = 44.dp, bottom = 26.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -444,6 +451,21 @@ private fun MainScreen(
                 },
                 fontSize = 16.sp, color = Muted, lineHeight = 22.sp,
             )
+            // The saved settings did not work and another setting did. He is told, and nothing is written unless he
+            // taps the button himself.
+            if (fixPending) {
+                Spacer(Modifier.height(16.dp))
+                Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Tint)
+                        .padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp),
+                ) {
+                    Text("الاتصال شغال بإعداد مختلف — تحب تحفظه؟", fontSize = 14.sp, color = Ink, lineHeight = 20.sp)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TextButton(onClick = onDropFix) { Text("لا", color = Muted) }
+                        TextButton(onClick = onSaveFix) { Text("احفظ", color = Blue, fontWeight = FontWeight.Bold) }
+                    }
+                }
+            }
             Spacer(Modifier.height(28.dp))
             Box(Modifier.size(250.dp).clip(CircleShape).background(Tint), contentAlignment = Alignment.Center) {
                 Box(
