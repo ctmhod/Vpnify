@@ -513,9 +513,17 @@ object XrayController {
                 .put("queryStrategy", "UseIPv4"))
             json.put("outbounds", JSONArray().put(server.outbound(mark = false))
                 .put(JSONObject().put("tag", "dns-out").put("protocol", "dns")
-                    .put("settings", JSONObject().put("nonIPQuery", "drop"))))
-            json.put("routing", JSONObject().put("rules", JSONArray().put(JSONObject()
-                .put("type", "field").put("port", 53).put("outboundTag", "dns-out"))))
+                    .put("settings", JSONObject().put("nonIPQuery", "drop")))
+                // Nothing is ever sent to an IPv6 address. Refusing it here answers the attempt at once instead of
+                // letting it wait for a server that has no IPv6, so an app falls back to IPv4 in the same moment.
+                .put(JSONObject().put("tag", "block").put("protocol", "blackhole")))
+            json.put("routing", JSONObject().put("rules", JSONArray()
+                .put(JSONObject().put("type", "field").put("port", 53).put("outboundTag", "dns-out"))
+                .put(JSONObject().put("type", "field").put("ip", JSONArray().put("::/0"))
+                    .put("outboundTag", "block"))))
+            // A failed connection has to look failed within seconds, not sit there until the app gives up.
+            json.put("policy", JSONObject().put("levels", JSONObject().put("0", JSONObject()
+                .put("handshake", 3).put("connIdle", 120))))
         }
         return json.toString()
     }
