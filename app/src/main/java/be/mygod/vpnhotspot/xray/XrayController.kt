@@ -388,20 +388,7 @@ object XrayController {
             _message.value = "Checking the server..."
             val began = android.os.SystemClock.elapsedRealtime()
             val deadline = began + AUTOFIX_BUDGET_MS
-            // The candidates and their order are exactly as they were, one change at a time. The only change here is
-            // that the same settings are never tried twice: with mux already off, "mux off" is the saved link again,
-            // and a repeated trial only eats the time the next candidate needs.
-            val list = mutableListOf<Pair<String, XrayServer>>("as saved" to server)
-            if (server.network == "ws" && server.security == "tls" && server.alpn != "http/1.1") list += "ALPN http/1.1" to server.copy(alpn = "http/1.1")
-            if (server.mux) list += "multiplexing off" to server.copy(mux = false)
-            if (server.network == "ws" && server.security == "tls") {
-                if (server.alpn != "http/1.1") list += "ALPN http/1.1, multiplexing off" to server.copy(alpn = "http/1.1", mux = false)
-                if (server.fingerprint != "chrome") list += "fingerprint chrome" to server.copy(fingerprint = "chrome", mux = false)
-                list += "fingerprint go" to server.copy(fingerprint = "go", mux = false)
-            }
-            // The first of each link wins, so the order above is kept as it is.
-            val unique = mutableListOf<Pair<String, XrayServer>>()
-            for (pair in list) if (unique.none { it.second.toLink() == pair.second.toLink() }) unique += pair
+            val unique = candidates(server)
             val total = unique.size
             for ((index, pair) in unique.withIndex()) {
                 val (label, v) = pair
@@ -429,6 +416,85 @@ object XrayController {
     private const val AUTOFIX_BUDGET_MS = 35_000L
     /** A link that passed the check this recently is trusted, so Connect does not check it again. */
     private const val AUTOFIX_TRUST_MS = 6 * 60 * 60 * 1000L
+    /**
+     * The settings tried against the saved one, in the order they have always been tried, with nothing repeated:
+     * with mux already off, "mux off" is the saved link again, and a repeated trial only eats the time the next
+     * candidate needs. The first of each link wins, so the order stays as it is.
+     */
+    internal fun candidates(server: XrayServer): List<Pair<String, XrayServer>> {
+        val list = mutableListOf<Pair<String, XrayServer>>("as saved" to server)
+        if (server.network == "ws" && server.security == "tls" && server.alpn != "http/1.1") list += "ALPN http/1.1" to server.copy(alpn = "http/1.1")
+        if (server.mux) list += "multiplexing off" to server.copy(mux = false)
+        if (server.network == "ws" && server.security == "tls") {
+            if (server.alpn != "http/1.1") list += "ALPN http/1.1, multiplexing off" to server.copy(alpn = "http/1.1", mux = false)
+            if (server.fingerprint != "chrome") list += "fingerprint chrome" to server.copy(fingerprint = "chrome", mux = false)
+            list += "fingerprint go" to server.copy(fingerprint = "go", mux = false)
+        }
+        val unique = mutableListOf<Pair<String, XrayServer>>()
+        for (pair in list) if (unique.none { it.second.toLink() == pair.second.toLink() }) unique += pair
+        return unique
+    }
+
+    /** What the background measurement found: the fastest setting that carried data, and how the saved one did. */
+    class Measurement(val label: String, val server: XrayServer, val kbps: Long, val savedKbps: Long)
+
+    private fun measuredKey(server: XrayServer) = "measured:" + Integer.toHexString(server.toLink().hashCode())
+
+    private fun measuredRecently(server: XrayServer) = try {
+        System.currentTimeMillis() - prefs.getLong(measuredKey(server), 0L) < AUTOFIX_TRUST_MS
+    } catch (_: Throwable) { false }
+
+    private fun markMeasured(server: XrayServer) = try {
+        prefs.edit().putLong(measuredKey(server), System.currentTimeMillis()).apply()
+    } catch (_: Throwable) { }
+
+    /** A server that has just failed is measured again on the next connect, instead of trusting an old result. */
+    fun forgetMeasurement(server: XrayServer) = try {
+        prefs.edit().remove(measuredKey(server)).apply()
+    } catch (_: Throwable) { }
+
+    /**
+     * Measures every candidate while the tunnel is already up, on its own temporary engine, so the connection in use
+     * is never touched. Each trial sends one small request and one 30 KB download: the whole run is a few hundred
+     * kilobytes, once per server per [AUTOFIX_TRUST_MS]. Returns the fastest setting that carried data, or null when
+     * there was nothing to measure.
+     */
+    suspend fun measureInBackground(server: XrayServer, onStep: (String) -> Unit = {}): Measurement? = withContext(Dispatchers.IO) {
+        try {
+            if (measuredRecently(server)) {
+                appendLog("Background check: measured recently, nothing to do")
+                return@withContext null
+            }
+            val lib = prepareBinary() ?: return@withContext null
+            val list = candidates(server)
+            var bestLabel = ""
+            var best: XrayServer? = null
+            var bestKbps = -1L
+            var savedKbps = -1L
+            for ((index, pair) in list.withIndex()) {
+                onStep("Measuring setting ${index + 1} of ${list.size}…")
+                lastKbps = -1L
+                val (bad, _) = try { trial(pair.second, lib) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Throwable) { "error ${e.javaClass.simpleName}" to "" }
+                if (index == 0) savedKbps = if (bad.isEmpty()) lastKbps else -1L
+                if (bad.isEmpty() && lastKbps > bestKbps) {
+                    bestKbps = lastKbps
+                    best = pair.second
+                    bestLabel = pair.first
+                }
+                appendLog("Background check: ${pair.first} " + (if (bad.isEmpty()) "$lastKbps kbps" else "no data back"))
+            }
+            markMeasured(server)
+            val winner = best ?: return@withContext null
+            markMeasured(winner)
+            Measurement(bestLabel, winner, bestKbps, savedKbps)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            appendLog("Background check failed: ${e.javaClass.simpleName}")
+            null
+        }
+    }
+
     /** The label of the saved settings in every check, so the code can tell "it already works" from "a change fixed it". */
     const val SAVED_LABEL = "as saved"
     /** Do not start a trial with less time than this left: it would only fail on the clock. */

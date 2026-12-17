@@ -38,31 +38,8 @@ object VpnEngine {
 
     fun setStatus(text: String) { _status.value = text }
 
-    /** A setting that works while the saved one does not. It is used for this session only, and written nowhere. */
-    class PendingFix(val saved: XrayServer, val working: XrayServer)
-
-    private val _pendingFix = MutableStateFlow<PendingFix?>(null)
-    val pendingFix: StateFlow<PendingFix?> get() = _pendingFix
-
-    /**
-     * Writes the setting that worked into the saved link. Only ever called from the button on the screen: nothing in
-     * the connection path writes a server's settings on its own.
-     */
-    fun keepPendingFix() {
-        val fix = _pendingFix.value ?: return
-        try {
-            XrayController.saveLinks(XrayController.savedLinks().map {
-                if (it == fix.saved.toLink()) fix.working.toLink() else it
-            })
-            XrayController.appendLog("The setting that worked was saved by the user")
-        } catch (e: Throwable) {
-            XrayController.appendLog("Could not save the setting: ${e.javaClass.simpleName}")
-        }
-        _pendingFix.value = null
-    }
-
-    /** Keeps the saved link as it is and stops asking about this one. */
-    fun dropPendingFix() { _pendingFix.value = null }
+    /** Only one background measurement at a time, however many connects happen. */
+    @Volatile private var measuring = false
 
     @Volatile private var port = -1
     @Volatile private var watcher: Thread? = null
@@ -103,20 +80,14 @@ object VpnEngine {
                 XrayController.appendLog("Pre-check: ${e.javaClass.simpleName}")
                 server
             }
-            // A setting that works is used for this session and written nowhere: the screen offers to keep it, and only
-            // a tap on that button saves it. An earlier offer stays up while the same server is reconnecting.
-            if (fixed != server) {
-                _pendingFix.value = PendingFix(server, fixed)
-            } else {
-                val pending = _pendingFix.value
-                if (pending != null && server.toLink() != pending.saved.toLink() && server.toLink() != pending.working.toLink())
-                    _pendingFix.value = null
-            }
+            // A setting that works for now is used for this session. Which setting is fastest is decided in the
+            // background once the tunnel is up, and that decision is the one that is saved (see [measureInBackground]).
             if (stale()) { XrayController.appendLog("Connect: cancelled during the server check"); return false }
             _status.value = "Starting the connection engine…"
             val p = XrayController.startPhoneEngine(fixed)
             if (p == null) {
                 XrayController.appendLog("Phone engine did not start: ${XrayController.logExcerpt("phone.log")}")
+                XrayController.forgetMeasurement(fixed)
                 _status.value = "The connection engine did not start. Close the app, open it again and try once more."
                 return false
             }
@@ -126,6 +97,8 @@ object VpnEngine {
             if (bad.isNotEmpty()) {
                 XrayController.stopPhoneEngine()
                 XrayController.appendLog("Not connected: $bad. ${XrayController.logExcerpt("phone.log")}")
+                // The measurement that was stored is no longer worth trusting: the next connect measures again.
+                XrayController.forgetMeasurement(fixed)
                 _status.value = "The server did not answer: ${Messages.reason(bad)}"
                 return false
             }
@@ -160,6 +133,7 @@ object VpnEngine {
             _status.value = "Connected"
             startWatcher(p)
             startSupervisor()
+            startBackgroundMeasure(fixed)
             return true
         } catch (e: CancellationException) {
             throw e
@@ -176,7 +150,6 @@ object VpnEngine {
     suspend fun disconnect() {
         // Anything already in flight belongs to before this tap: it must not bring the VPN back.
         epoch.incrementAndGet()
-        _pendingFix.value = null
         _busy.value = true
         try {
             _connected.value = false
@@ -255,6 +228,52 @@ object VpnEngine {
             netCallback = cb
         } catch (_: Throwable) { }
     }
+
+    /**
+     * Measures the other settings beside the live tunnel and keeps the fastest one, without a screen and without
+     * asking. The tunnel is only rebuilt when a setting is clearly faster (one and a half times), and the result is
+     * remembered for six hours per server, so the same measurement is not repeated in a loop.
+     */
+    private fun startBackgroundMeasure(server: XrayServer) {
+        if (measuring) return
+        measuring = true
+        scope.launch {
+            try {
+                val found = XrayController.measureInBackground(server) ?: return@launch
+                if (found.server.toLink() == server.toLink()) {
+                    XrayController.appendLog("Background check: the saved setting is the fastest (${found.kbps} kbps)")
+                    return@launch
+                }
+                if (!clearlyFaster(found.kbps, found.savedKbps)) {
+                    XrayController.appendLog("Background check: \"${found.label}\" is not clearly faster " +
+                        "(${found.kbps} vs ${found.savedKbps} kbps), the saved setting stays")
+                    return@launch
+                }
+                XrayController.appendLog("Background check: \"${found.label}\" is faster " +
+                    "(${found.kbps} vs ${found.savedKbps} kbps); saving it and switching once")
+                XrayController.saveLinks(XrayController.savedLinks().map {
+                    if (it == server.toLink()) found.server.toLink() else it
+                })
+                if (_connected.value && lastServer?.toLink() == server.toLink()) {
+                    disconnect()
+                    connect(found.server)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                XrayController.appendLog("Background check failed: ${e.javaClass.simpleName}")
+            } finally {
+                measuring = false
+            }
+        }
+    }
+
+    /**
+     * One and a half times, and both numbers real: a setting that is only a little faster is not worth rebuilding a
+     * working tunnel for, and a measurement that produced no speed says nothing at all.
+     */
+    internal fun clearlyFaster(bestKbps: Long, savedKbps: Long): Boolean =
+        bestKbps > 0 && savedKbps > 0 && bestKbps >= savedKbps * 3 / 2
 
     /** Bytes this phone has moved, or -1 when Android does not report it. */
     private fun totalMoved(): Long = try {
