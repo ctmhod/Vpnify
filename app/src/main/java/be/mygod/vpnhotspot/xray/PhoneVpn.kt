@@ -247,7 +247,11 @@ class PhoneVpnService : VpnService() {
 
     private fun startTunnel(port: Int, allowList: Boolean) {
         stopTunnel()
-        val b = Builder().setSession("Vpnify").setMtu(1400)
+        // 1280, not 1400: everything the tunnel carries is wrapped once more (TCP, TLS and the server's own header),
+        // so a 1400 byte packet leaves as a ~1480 byte one and a network whose real limit is lower drops it. Small
+        // packets (DNS, a hello, a chat message) still get through, so the VPN looks up while big pages spin forever.
+        // lwip takes its segment size from this number, so a smaller MTU is also a smaller segment size.
+        val b = Builder().setSession("Vpnify").setMtu(1280)
             // IPv4 carries the traffic. IPv6 gets an address and a ::/0 route so every IPv6 packet goes into the
             // tunnel and stops there. Without a route the phone kept using the carrier's IPv6 next to the VPN, and
             // a site could see the local address instead of the server's. Nothing leaves on IPv6.
@@ -276,7 +280,7 @@ class PhoneVpnService : VpnService() {
         val cfg = File(getDir("xray", MODE_PRIVATE), "tun.yml")
         cfg.writeText("""
             tunnel:
-              mtu: 1400
+              mtu: 1280
               ipv4: 198.18.0.1
             socks5:
               port: $port
