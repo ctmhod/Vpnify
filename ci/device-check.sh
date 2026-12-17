@@ -28,9 +28,9 @@ prefs() { # $1 = link
     <int name="selected" value="0" />
 </map>
 XML
-  adb push /tmp/prefs.xml /data/local/tmp/prefs.xml >/dev/null
-  adb shell run-as "$PKG" mkdir -p shared_prefs
-  adb shell run-as "$PKG" cp /data/local/tmp/prefs.xml shared_prefs/routify_xray.xml
+  # The app's own user must write the file: /data/local/tmp is not readable by it.
+  adb shell "run-as $PKG sh -c 'mkdir -p shared_prefs; cat > shared_prefs/routify_xray.xml'" < /tmp/prefs.xml
+  echo "prefs now:"; adb shell run-as "$PKG" cat shared_prefs/routify_xray.xml | head -6
 }
 run_one() { # $1 = name, $2 = link
   local name="$1"
