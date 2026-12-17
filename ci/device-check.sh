@@ -46,10 +46,13 @@ run_one() { # $1 = name, $2 = link
   # The power circle is the only way in: its label "Not connected" also contains "connect", so tap the circle.
   adb shell input tap 540 1303
   sleep 5
-  tap text "OK" || tap text "Allow" || tap text "Got it" || true
+  # Android puts up its own questions here: the VPN consent, then the background one. Answer every one of them.
+  for i in 1 2 3 4; do
+    if tap text "OK" || tap text "ALLOW" || tap text "Allow" || tap text "Got it"; then sleep 3; else break; fi
+  done
+  sleep 30
+  tap text "ALLOW" || tap text "Allow" || true
   sleep 3
-  tap text "OK" || tap text "Allow" || true
-  sleep 28
   shot "$name-2-after"
   dump
   echo "---- on-screen text ----"
