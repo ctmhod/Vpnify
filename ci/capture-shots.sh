@@ -37,23 +37,28 @@ PY
 adb shell am start -n "$PKG/be.mygod.vpnhotspot.MainActivity" >/dev/null
 sleep 10
 shot 01-main
-tap_text "Add a server" || tap_text "Tap to add your server"
-sleep 4
-shot 02-add-server
-tap_text "Paste a link"
-sleep 4
-shot 03-paste
-adb shell input keyevent 4
-sleep 2
-if ! tap_text "Cancel"; then adb shell input tap 540 400; fi
+# The "No server yet" card opens the servers sheet.
+tap_text "Tap to add your server" || tap_text "No server yet"
 sleep 3
+shot 02-servers
+tap_text "Add a server"
+sleep 3
+shot 03-add-server
+tap_text "Paste a link"
+sleep 3
+shot 04-paste
+# A fresh launch returns to the main screen whatever sheet or dialog is open.
+adb shell am force-stop "$PKG"
+sleep 2
+adb shell am start -n "$PKG/be.mygod.vpnhotspot.MainActivity" >/dev/null
+sleep 8
 tap_desc "Settings" || tap_text "Settings"
 sleep 4
-shot 04-settings
+shot 05-settings
 adb shell input swipe 540 1900 540 700 400
 sleep 2
-adb shell input swipe 540 1900 540 900 400
+adb shell input swipe 540 1900 540 800 400
 sleep 3
-shot 05-about
+shot 06-about
 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml shots/ui.xml >/dev/null 2>&1
 echo DONE
