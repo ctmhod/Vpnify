@@ -68,13 +68,13 @@ object PhoneVpn {
      * Sends one small web request through the local SOCKS port and waits for any answer, so a dead or misconfigured
      * server is found before this device is put on the VPN. Returns an empty string when it works, else the reason.
      */
-    fun serverCheck(port: Int, readMs: Int = 12_000): String {
-        val a = serverCheckOne(port, byteArrayOf(5, 1, 0, 1, 1, 1, 1, 1, 0, 80), "1.1.1.1", readMs.coerceAtMost(3000), readMs)
+    fun serverCheck(port: Int): String {
+        val a = serverCheckOne(port, byteArrayOf(5, 1, 0, 1, 1, 1, 1, 1, 0, 80), "1.1.1.1")
         if (a.isEmpty()) return ""
         // Some servers block one address; a second, different target avoids a false alarm.
         val host = "connectivitycheck.gstatic.com".toByteArray()
         val req = byteArrayOf(5, 1, 0, 3, host.size.toByte()) + host + byteArrayOf(0, 80)
-        val b = serverCheckOne(port, req, "connectivitycheck.gstatic.com", readMs.coerceAtMost(3000), readMs)
+        val b = serverCheckOne(port, req, "connectivitycheck.gstatic.com")
         return if (b.isEmpty()) "" else a
     }
 
@@ -214,16 +214,6 @@ class PhoneVpnService : VpnService() {
 
     fun isUp() = tun != null
 
-    /** Hand the live interface to a new network instead of tearing it down: open connections survive a handover. */
-    fun useNetwork(network: android.net.Network?) {
-        try {
-            setUnderlyingNetworks(if (network == null) null else arrayOf(network))
-            XrayController.appendLog("Network changed: the VPN was re-pointed, not rebuilt")
-        } catch (e: Throwable) {
-            XrayController.appendLog("Could not re-point the VPN: ${e.javaClass.simpleName}")
-        }
-    }
-
     /** Stops the tunnel and removes the VPN interface for sure, even if the helper library is slow to stop. */
     fun shutdown() {
         stopTunnel()
@@ -238,26 +228,18 @@ class PhoneVpnService : VpnService() {
                 app.getSharedPreferences("routify_xray", MODE_PRIVATE).getBoolean("force_allowlist", false))
         } catch (e: Throwable) {
             XrayController.appendLog("Phone VPN failed: ${e.javaClass.simpleName} ${e.message}")
-            PhoneVpn.setStatus("This device is not on the VPN (${e.javaClass.simpleName}). Sharing still works.")
+            PhoneVpn.setStatus("This device is not on the VPN (${e.javaClass.simpleName}).")
             stopTunnel()
             stopSelf()
         }
-        return START_STICKY
+        return START_NOT_STICKY
     }
 
     private fun startTunnel(port: Int, allowList: Boolean) {
         stopTunnel()
-        // 1280, not 1400: everything the tunnel carries is wrapped once more (TCP, TLS and the server's own header),
-        // so a 1400 byte packet leaves as a ~1480 byte one and a network whose real limit is lower drops it. Small
-        // packets (DNS, a hello, a chat message) still get through, so the VPN looks up while big pages spin forever.
-        // lwip takes its segment size from this number, so a smaller MTU is also a smaller segment size.
-        // The same shape Routify's tunnel has, which is the one that works on Mahmoud's network: 1500, IPv4 only.
-        val mtu = 1500
-        val b = Builder().setSession("Vpnify").setMtu(mtu)
+        // IPv4 only: the tunnel carries no IPv6 address and no ::/0 route, so nothing is sent over IPv6 through it.
+        val b = Builder().setSession("Vpnify").setMtu(1500)
             .addAddress("198.18.0.1", 32)
-            // One resolver only, the one the tunnel answers itself. A second, public resolver here sends
-            // lookups into the tunnel as plain UDP, and if that path is not carried the phone reports
-            // "connected, no internet" even though the VPN is up.
             .addDnsServer("198.18.0.2")
         if (allowList) {
             // Root mode: the sharing Xray runs as root, and root is not an app, so a list of apps keeps it out of the VPN
@@ -276,7 +258,7 @@ class PhoneVpnService : VpnService() {
         val cfg = File(getDir("xray", MODE_PRIVATE), "tun.yml")
         cfg.writeText("""
             tunnel:
-              mtu: $mtu
+              mtu: 1500
               ipv4: 198.18.0.1
             socks5:
               port: $port
@@ -293,7 +275,7 @@ class PhoneVpnService : VpnService() {
               log-level: warn
         """.trimIndent() + "\n")
         check(TProxyService.TProxyStartService(cfg.absolutePath, fd.fd)) { "tunnel did not start" }
-        PhoneVpn.setStatus("This device is on the VPN too")
+        PhoneVpn.setStatus("This device is on the VPN")
         XrayController.appendLog("Phone VPN on (SOCKS port $port)")
         // Say in the log whether this device's apps really send and receive through the tunnel (no addresses or ids are written).
         Thread {
@@ -308,7 +290,7 @@ class PhoneVpnService : VpnService() {
                         "Engine: ${XrayController.logExcerpt("phone.log").ifEmpty { "no errors" }}")
                 } catch (e: Throwable) { XrayController.appendLog("Tunnel check unavailable (${e.javaClass.simpleName})"); return@Thread }
             }
-        }.apply { isDaemon = true; name = "routify-tun-check" }.start()
+        }.apply { isDaemon = true; name = "vpnify-tun-check" }.start()
         try { XrayService.start() } catch (e: Throwable) { XrayController.appendLog("Background notification: ${e.javaClass.simpleName}") }
     }
 
@@ -320,11 +302,11 @@ class PhoneVpnService : VpnService() {
         try { t.join(3000) } catch (_: Throwable) { }
         try { tun?.close() } catch (_: Throwable) { }
         tun = null
-        android.util.Log.i("RoutifyVpn", "tunnel stopped, helper thread alive=" + t.isAlive)
+        android.util.Log.i("VpnifyVpn", "tunnel stopped, helper thread alive=" + t.isAlive)
     }
 
     override fun onRevoke() {
-        PhoneVpn.setStatus("This device left the VPN (another VPN app took over). Sharing still works.")
+        PhoneVpn.setStatus("This device left the VPN (another VPN app took over).")
         stopTunnel()
         super.onRevoke()
     }

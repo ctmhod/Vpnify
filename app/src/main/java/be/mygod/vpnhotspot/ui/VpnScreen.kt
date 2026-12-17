@@ -191,22 +191,6 @@ fun VpnScreen() {
         permFlow = true
     }
 
-    // Measurement only: sample the phone's traffic while the VPN is up, so a leak outside the tunnel shows up.
-    LaunchedEffect(connected) {
-        try {
-            if (connected) TrafficWatch.start(context) else TrafficWatch.stop()
-        } catch (e: Throwable) {
-            XrayController.appendLog("Traffic sample: ${e.javaClass.simpleName}")
-        }
-    }
-    // The probes start as soon as the app is open: a connection that never comes up still leaves a record behind.
-    LaunchedEffect(Unit) {
-        try {
-            be.mygod.vpnhotspot.util.Diagnostics.start(context)
-        } catch (e: Throwable) {
-            XrayController.appendLog("Diagnostics: ${e.javaClass.simpleName}")
-        }
-    }
     LaunchedEffect(Unit) {
         // Opening the app must never fail because of this: a broken saved link or a refused intent only means no
         // automatic connect, and the reason goes to the log.

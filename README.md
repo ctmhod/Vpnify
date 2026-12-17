@@ -26,7 +26,7 @@ Each release has a single file, `Vpnify.apk`, so the download page can always li
 - **Your servers**: a list of saved servers, with a pencil on the card and on each row to edit without leaving the list.
 - **Add a server**: scan a QR code with the camera, or paste a `vless://` or `vmess://` link.
 - **Share a server**: a large QR code, the Android share sheet, or copy the link.
-- **Stays connected**: the VPN interface is kept across a network change and re-pointed instead of rebuilt, with a 1400 MTU so packets are not dropped on mobile data.
+- **Routify's engine, unchanged**: one warm connection to the server with multiplexing, so a download does not stop the page you open next, and a 1500-byte tunnel that carries IPv4 only and leaves QUIC alone.
 - **Untrusted servers**: the certificate a server presents is read and pinned, so a link whose name does not match the certificate still connects.
 - **Updates inside the app**: check for a new version and install it from Settings.
 - **Plain design**: white, one blue accent, big type. Light, dark, or follow the system.

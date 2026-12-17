@@ -32,7 +32,6 @@ object XrayController {
     const val SOCKS_PORT = 1080
     /** Local SOCKS port of the separate engine this phone uses when root mode is on. */
     const val PHONE_PORT = 1081
-    const val DEFAULT_MTU = 1280
     /** Loopback SOCKS port on the root engine, used only to test that the server passes traffic. */
     const val CHECK_PORT = 1082
     /** Bit 25: marks UDP that TPROXY hands to Xray (routed to loopback by a policy rule). */
@@ -130,6 +129,12 @@ object XrayController {
     fun networkIsUp() = networkUp()
 
     @Volatile private var lastServer: XrayServer? = null
+
+    /**
+     * Whether this session multiplexes: the server's own choice, on unless the link says mux=0, exactly as Routify
+     * does it. It is never written back to the saved server, and nothing turns it off on its own.
+     */
+    @Volatile private var muxForSession = true
     private var wifiLock: android.net.wifi.WifiManager.WifiLock? = null
     private var cpuLock: android.os.PowerManager.WakeLock? = null
 
@@ -202,13 +207,9 @@ object XrayController {
     @Volatile private var lastKbps = -1L
 
     /**
-     * One trial: starts a temporary engine (as Routify, loopback only) with [v], sends a real web request through it, stops it.
-     * [deadline] is a SystemClock.elapsedRealtime limit the trial must stay inside: Connect runs several of these one after
-     * another, and one server that answers nothing must not use up the time the others need.
+     * One trial: starts a temporary engine (as Vpnify, loopback only) with [v], sends a real web request through it, stops it.
      */
-    private fun trial(v: XrayServer, lib: String, quick: Boolean = false, deadline: Long = 0L): Pair<String, String> {
-        fun left(defaultMs: Long): Long = if (deadline <= 0L) defaultMs
-            else (deadline - android.os.SystemClock.elapsedRealtime()).coerceIn(1_500L, defaultMs)
+    private fun trial(v: XrayServer, lib: String, quick: Boolean = false): Pair<String, String> {
         val resolved = pinIfNeeded(resolve(v))
         val cfg = JSONObject()
             .put("log", JSONObject().put("loglevel", "warning"))
@@ -222,11 +223,10 @@ object XrayController {
         pb.environment()["XRAY_LOCATION_ASSET"] = dir.absolutePath
         val proc = pb.start()
         try {
-            Thread.sleep(left(1_500L))
-            val readMs = left(12_000L).toInt()
+            Thread.sleep(1500)
             val bad = if (!proc.isAlive) "the engine did not start" else {
-                var b = PhoneVpn.serverCheck(TEST_PORT, readMs)
-                if (b.startsWith("test connection failed")) { Thread.sleep(left(1_500L)); b = PhoneVpn.serverCheck(TEST_PORT, readMs) }
+                var b = PhoneVpn.serverCheck(TEST_PORT)
+                if (b.startsWith("test connection failed")) { Thread.sleep(1500); b = PhoneVpn.serverCheck(TEST_PORT) }
                 b
             }
             if (bad.isNotEmpty()) return bad to logExcerpt("test.log")
@@ -234,9 +234,9 @@ object XrayController {
             // Quick trials are the ones Connect runs in the background: keep each one short so a dead server cannot
             // hold the page for half a minute.
             val dom = PhoneVpn.socksFetch(TEST_PORT, "connectivitycheck.gstatic.com", "/generate_204", 1, inf1,
-                left(if (quick) 10_000L else 30_000L))
+                if (quick) 10_000 else 30_000)
             if (quick) { lastInfo = "by name ${if (dom.isEmpty()) "OK" else "FAILED ($dom)"}"; return (if (dom.isNotEmpty()) "web request by name failed: $dom" else "") to logExcerpt("test.log") }
-            val big = PhoneVpn.socksFetch(TEST_PORT, "speed.cloudflare.com", "/__down?bytes=100000", 30000, inf2, left(45_000L))
+            val big = PhoneVpn.socksFetch(TEST_PORT, "speed.cloudflare.com", "/__down?bytes=100000", 30000, inf2, 45000)
             lastInfo = "by name ${if (dom.isEmpty()) "OK" else "FAILED ($dom)"}; download of 30 KB ${if (big.isEmpty()) "OK" else "FAILED ($big)"} ($inf2)"
             lastKbps = Regex("= (\\d+) kbps").find(inf2)?.groupValues?.get(1)?.toLongOrNull() ?: -1
             return (if (dom.isNotEmpty()) "web request by name failed: $dom" else if (big.isNotEmpty()) "the download stalled: $big" else "") to logExcerpt("test.log")
@@ -375,9 +375,8 @@ object XrayController {
     }
 
     /**
-     * Before connecting: sends a real request through the saved settings. If that gets no data back, tries multiplexing off, ALPN and
-     * fingerprint changes and returns the first variant that works (the caller saves it). Returns [server] unchanged when it already works
-     * or when nothing works.
+     * Before connecting: sends one real request through the saved settings, and only through them. Nothing is switched,
+     * nothing is written back, and the saved link is returned untouched whatever the answer is.
      *
      * The whole check is capped: a dead server used to make Connect sit there for minutes with nothing on screen. A
      * link that passed the check in the last few hours skips it entirely, so reconnecting is instant.
@@ -388,18 +387,17 @@ object XrayController {
             val lib = prepareBinary() ?: return@withContext server
             _message.value = "Checking the server..."
             val began = android.os.SystemClock.elapsedRealtime()
-            val deadline = began + AUTOFIX_BUDGET_MS
             val unique = candidates(server)
             val total = unique.size
             for ((index, pair) in unique.withIndex()) {
                 val (label, v) = pair
-                if (deadline - android.os.SystemClock.elapsedRealtime() < MIN_TRIAL_MS) {
+                if (android.os.SystemClock.elapsedRealtime() - began > AUTOFIX_BUDGET_MS) {
                     appendLog("Auto-check: no time left after $index of $total, connecting with the saved settings")
                     break
                 }
-                onStep(if (index == 0) "Checking the server… (1/$total)" else "Trying another setting… (${index + 1}/$total)")
+                onStep("Checking the server… (${index + 1}/$total)")
                 lastInfo = ""
-                val (bad, _) = try { trial(v, lib, quick = true, deadline = deadline) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Throwable) { "error ${e.javaClass.simpleName}" to "" }
+                val (bad, _) = try { trial(v, lib, quick = true) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Throwable) { "error ${e.javaClass.simpleName}" to "" }
                 if (bad.isEmpty()) {
                     markVerified(v)
                     appendLog("Auto-check: the saved settings work.")
@@ -417,78 +415,15 @@ object XrayController {
     /** A link that passed the check this recently is trusted, so Connect does not check it again. */
     private const val AUTOFIX_TRUST_MS = 6 * 60 * 60 * 1000L
     /**
-     * The settings tried against the saved one, in the order they have always been tried, with nothing repeated:
-     * with mux already off, "mux off" is the saved link again, and a repeated trial only eats the time the next
-     * candidate needs. The first of each link wins, so the order stays as it is.
+     * The settings tried against the saved one: only the saved one.
+     *
+     * Mahmoud's rule: nothing may change how the app presents itself to the server on its own. No other ALPN, no other
+     * fingerprint, no other multiplexing — not even for one session. The check tests exactly what he saved.
      */
-    internal fun candidates(server: XrayServer): List<Pair<String, XrayServer>> {
-        // Mahmoud's rule: nothing may change how the app presents itself to the server on its own. No other ALPN,
-        // no other fingerprint, no other multiplexing — not even for one session. The check tests what he saved.
-        return listOf("as saved" to server)
-    }
-
-    /** What the background measurement found: the fastest setting that carried data, and how the saved one did. */
-    class Measurement(val label: String, val server: XrayServer, val kbps: Long, val savedKbps: Long)
-
-    /**
-     * What makes a server itself, apart from its settings: its address, its port and its id. Settings are not part of
-     * it, so editing them by hand never makes the app think it is looking at a new server.
-     */
-    internal fun serverIdentity(server: XrayServer): String = "${server.host}:${server.port}:${server.id}"
-
-    private fun tunedKey(server: XrayServer) = "tuned:" + Integer.toHexString(serverIdentity(server).hashCode())
-
-    /** True once this server has been measured and settled. Each server carries its own answer; there is no global one. */
-    fun isTuned(server: XrayServer): Boolean = try { prefs.getBoolean(tunedKey(server), false) } catch (_: Throwable) { false }
-
-    fun markTuned(server: XrayServer) = try {
-        prefs.edit().putBoolean(tunedKey(server), true).apply()
-    } catch (_: Throwable) { }
-
-    /**
-     * Measures every candidate while the tunnel is already up, on its own temporary engine, so the connection in use
-     * is never touched. Each trial sends one small request and one 30 KB download: the whole run is a few hundred
-     * kilobytes, and it happens once for a server and never again. Returns the fastest setting that carried data, or
-     * null when there was nothing to measure.
-     */
-    suspend fun measureInBackground(server: XrayServer, onStep: (String) -> Unit = {}): Measurement? = withContext(Dispatchers.IO) {
-        try {
-            if (isTuned(server)) {
-                appendLog("Background check: this server is settled already, nothing to do")
-                return@withContext null
-            }
-            val lib = prepareBinary() ?: return@withContext null
-            val list = candidates(server)
-            var bestLabel = ""
-            var best: XrayServer? = null
-            var bestKbps = -1L
-            var savedKbps = -1L
-            for ((index, pair) in list.withIndex()) {
-                onStep("Measuring setting ${index + 1} of ${list.size}…")
-                lastKbps = -1L
-                val (bad, _) = try { trial(pair.second, lib) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Throwable) { "error ${e.javaClass.simpleName}" to "" }
-                if (index == 0) savedKbps = if (bad.isEmpty()) lastKbps else -1L
-                if (bad.isEmpty() && lastKbps > bestKbps) {
-                    bestKbps = lastKbps
-                    best = pair.second
-                    bestLabel = pair.first
-                }
-                appendLog("Background check: ${pair.first} " + (if (bad.isEmpty()) "$lastKbps kbps" else "no data back"))
-            }
-            val winner = best ?: return@withContext null
-            Measurement(bestLabel, winner, bestKbps, savedKbps)
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e
-        } catch (e: Throwable) {
-            appendLog("Background check failed: ${e.javaClass.simpleName}")
-            null
-        }
-    }
+    internal fun candidates(server: XrayServer): List<Pair<String, XrayServer>> = listOf(SAVED_LABEL to server)
 
     /** The label of the saved settings in every check, so the code can tell "it already works" from "a change fixed it". */
     const val SAVED_LABEL = "as saved"
-    /** Do not start a trial with less time than this left: it would only fail on the clock. */
-    private const val MIN_TRIAL_MS = 6_000L
 
     private fun verifiedKey(server: XrayServer) = "verified:" + Integer.toHexString(server.toLink().hashCode())
 
@@ -501,11 +436,6 @@ object XrayController {
     } catch (_: Throwable) { }
 
     /** Last error lines of an Xray log, with ids and links hidden, for the error log. */
-    /** The last [lines] lines of an engine log, untouched, for the copied report. */
-    fun phoneLogTail(lines: Int): String = try {
-        File(dir, "phone.log").takeIf { it.exists() }?.readLines()?.takeLast(lines)?.joinToString("\n") ?: ""
-    } catch (_: Throwable) { "" }
-
     /** One engine log as a report section that says why it is empty instead of leaving a blank space. */
     fun logSection(name: String, lines: Int): String {
         return try {
@@ -518,63 +448,6 @@ object XrayController {
         } catch (e: Throwable) {
             name + ": unreadable (" + e.javaClass.simpleName + ")"
         }
-    }
-
-    /**
-     * The tunnel size for one server: the phone's own network size less room for the tunnel's own wrapping, worked out
-     * once per server and then kept. 1280 when the phone will not say what its network carries.
-     */
-    fun mtuFor(server: XrayServer?): Int {
-        if (server == null) return DEFAULT_MTU
-        val key = "mtu:" + server.host + ":" + server.port
-        return try {
-            val saved = prefs.getInt(key, 0)
-            if (saved > 0) saved else guessMtu().also { prefs.edit().putInt(key, it).apply() }
-        } catch (_: Throwable) { DEFAULT_MTU }
-    }
-
-    /** The active network's own size, less 80 bytes for TCP, TLS and the server's header, never above 1400. */
-    private fun guessMtu(): Int = try {
-        val cm = app.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
-        val size = cm.activeNetwork?.let { cm.getLinkProperties(it)?.mtu } ?: 0
-        if (size <= 0) DEFAULT_MTU else (size - 80).coerceIn(1100, 1400)
-    } catch (_: Throwable) { DEFAULT_MTU }
-
-    /** Saves the tunnel size for one server, and only that server. */
-    fun setMtu(server: XrayServer, mtu: Int) {
-        try { prefs.edit().putInt("mtu:" + server.host + ":" + server.port, mtu).apply() } catch (_: Throwable) { }
-    }
-
-    /** The tunnel size for whatever server the phone engine was last started with. */
-    fun currentMtu(): Int = mtuFor(lastResolved ?: try { parsedServer(selected) } catch (_: Throwable) { null })
-
-    /** What the last connection trial said, or an empty string when Connect has not run one. */
-    fun lastTrialInfo(): String = lastInfo
-
-    /** Whether this server's certificate is pinned, and whether strict checking is on. */
-    fun pinState(): String {
-        return try {
-            val s = parsedServer(selected) ?: return "no server selected"
-            val tlsName = s.sni.ifEmpty { s.wsHost.ifEmpty { s.host } }
-            val saved = prefs.getString("pin:" + s.host + ":" + s.port + ":" + tlsName, null)
-            when {
-                s.security != "tls" -> "not needed (" + s.security + ")"
-                s.pin.isNotEmpty() -> "in the link"
-                saved != null -> "saved earlier (" + saved.take(12) + "...)"
-                s.insecure || allowInsecure -> "none yet, and strict checking is off"
-                else -> "none, and strict checking is on"
-            }
-        } catch (e: Throwable) {
-            "unknown (" + e.javaClass.simpleName + ")"
-        }
-    }
-
-    /** An engine log that grows without end slows the phone down, so it is cut back when it gets large. */
-    private fun trimLog(name: String, maxBytes: Long = 1_500_000L) {
-        try {
-            val f = File(dir, name)
-            if (f.exists() && f.length() > maxBytes) f.writeText(f.readText().takeLast((maxBytes / 2).toInt()))
-        } catch (_: Throwable) { }
     }
 
     fun logExcerpt(name: String): String = try {
@@ -595,8 +468,8 @@ object XrayController {
             stopPhoneEngine()
             val resolved = withContext(Dispatchers.IO) { pinIfNeeded(resolve(server)) }
             lastResolved = resolved
+            muxForSession = server.mux
             return withContext(Dispatchers.IO) {
-                trimLog("phone.log")
                 File(dir, "phone.json").writeText(config(resolved, proxy = true, phone = true))
                 val pb = ProcessBuilder("/system/bin/sh", "-c",
                     "echo \$\$ > ${quote(File(dir, "phone.pid").absolutePath)}; exec ${quote(lib)} run -c ${quote(File(dir, "phone.json").absolutePath)}")
@@ -604,13 +477,7 @@ object XrayController {
                 pb.environment()["XRAY_LOCATION_ASSET"] = dir.absolutePath
                 phoneProc = pb.start()
                 Thread.sleep(1200)
-                if (phoneProc?.isAlive == true) {
-                    appendLog("Phone engine: started on port $PHONE_PORT, writing phone.log")
-                    PHONE_PORT
-                } else {
-                    appendLog("Phone engine: did not start, see phone.log")
-                    null
-                }
+                if (phoneProc?.isAlive == true) PHONE_PORT else null
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -664,11 +531,9 @@ object XrayController {
                 .put("streamSettings", JSONObject().put("sockopt", JSONObject().put("tproxy", "tproxy"))))
         }
         val json = JSONObject()
-            // For this device the engine logs every connection it opens and why one failed, so a report from the phone
-            // says which step stopped. It is the same engine and the same routing; only the amount written changes.
-            .put("log", JSONObject().put("loglevel", if (phone) "info" else logLevel))
+            .put("log", JSONObject().put("loglevel", logLevel))
             .put("inbounds", inbounds)
-            .put("outbounds", JSONArray().put(server.outbound(mark = !proxy && !phone)))
+            .put("outbounds", JSONArray().put(server.outbound(mark = !proxy && !phone, muxEnabled = muxForSession && server.mux)))
         // The phone engine is Routify's, line for line: one SOCKS inbound and the server, and nothing else. No DNS
         // takeover, no blackhole, no routing rules, and no IPv6 in the tunnel at all — that is the shape Mahmoud
         // asked for after Routify worked on his network and this did not.

@@ -74,6 +74,21 @@ run_one() { # $1 = name, $2 = link
   adb shell am start -a android.intent.action.VIEW -d "https://github.com" >/dev/null 2>&1
   sleep 22
   shot "$name-4-browser"
+  echo "---- the tunnel measured from here: UDP (QUIC's own path) and a download with two pages ----"
+  adb forward tcp:18081 tcp:1081 >/dev/null 2>&1 || echo "adb forward failed"
+  python3 ci/socks-udp-probe.py 127.0.0.1 18081 www.youtube.com 443 || true
+  python3 ci/socks-tcp-test.py 127.0.0.1 18081 || true
+  echo "---- youtube, then github, then a 5 MB file while another page opens ----"
+  adb shell am start -a android.intent.action.VIEW -d "https://www.youtube.com" >/dev/null 2>&1
+  sleep 25
+  shot "$name-5-youtube"
+  dump; echo "youtube on screen:"; grep -o 'text="[^"]*"' /tmp/ui.xml | sort -u | head -12
+  adb shell am start -a android.intent.action.VIEW -d "https://speed.cloudflare.com/__down?bytes=5000000" >/dev/null 2>&1
+  sleep 4
+  adb shell am start -a android.intent.action.VIEW -d "https://github.com/ctmhod/Vpnify" >/dev/null 2>&1
+  sleep 25
+  shot "$name-6-download-and-page"
+  dump; echo "download then page on screen:"; grep -o 'text="[^"]*"' /tmp/ui.xml | sort -u | head -12
   echo "---- tunnel counters ----"
   adb shell run-as "$PKG" cat files/routify-error.log 2>/dev/null | grep 'Tunnel check' | tail -4
   adb shell am force-stop com.android.browser >/dev/null 2>&1 || true
