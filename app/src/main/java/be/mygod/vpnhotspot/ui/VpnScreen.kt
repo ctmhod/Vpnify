@@ -302,9 +302,6 @@ fun VpnScreen() {
                     HairLine()
                     Spacer(Modifier.height(4.dp))
                     ListRow(Glyph.Qr, "Add a server", "Scan a code or paste a link", onClick = { screen = Screen.Add })
-                    // Only when there is a server to share; with none, "Add a server" is the only row.
-                    if (current != null) ListRow(Glyph.Link, "Share this server", "QR code, share sheet or copy the link",
-                        onClick = { screen = Screen.Share })
                     Spacer(Modifier.height(12.dp))
                     Column(Modifier.padding(horizontal = 22.dp)) {
                         GhostButton("Done") { screen = Screen.Main }
@@ -343,7 +340,7 @@ fun VpnScreen() {
             )
         }
         if (screen == Screen.Settings) {
-            SettingsScreen(onBack = { screen = Screen.Main })
+            SettingsScreen(onBack = { screen = Screen.Main }, onShareServer = { if (current != null) screen = Screen.Share })
         }
         if (screen == Screen.Scan) {
             ScanScreen(

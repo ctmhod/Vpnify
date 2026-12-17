@@ -39,6 +39,8 @@ run_one() { # $1 = name, $2 = link
   local name="$1"
   echo "================ $name ================"
   adb shell am force-stop "$PKG"
+  # Take the battery question off the table before it is asked, so only the VPN consent remains.
+  adb shell dumpsys deviceidle whitelist +$PKG >/dev/null 2>&1
   prefs "$2"
   adb shell am start -n "$PKG/be.mygod.vpnhotspot.MainActivity" >/dev/null
   sleep 8
@@ -48,7 +50,7 @@ run_one() { # $1 = name, $2 = link
   sleep 5
   # Android puts up its own questions here: the VPN consent, then the background one. Answer every one of them.
   for i in 1 2 3 4; do
-    if tap text "OK" || tap text "ALLOW" || tap text "Allow" || tap text "Got it"; then sleep 3; else break; fi
+    if tap text "OK" || tap text "ALLOW" || tap text "Allow" || tap text "Got it" || tap text "DENY" || tap text "Don't allow"; then sleep 3; else break; fi
   done
   sleep 30
   tap text "ALLOW" || tap text "Allow" || true

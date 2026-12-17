@@ -529,9 +529,24 @@ object XrayController {
         }
     }
 
-    /** The tunnel size settled for one server. 1280 until something better has been settled for it. */
-    fun mtuFor(server: XrayServer?): Int = try {
-        if (server == null) DEFAULT_MTU else prefs.getInt("mtu:" + server.host + ":" + server.port, DEFAULT_MTU)
+    /**
+     * The tunnel size for one server: the phone's own network size less room for the tunnel's own wrapping, worked out
+     * once per server and then kept. 1280 when the phone will not say what its network carries.
+     */
+    fun mtuFor(server: XrayServer?): Int {
+        if (server == null) return DEFAULT_MTU
+        val key = "mtu:" + server.host + ":" + server.port
+        return try {
+            val saved = prefs.getInt(key, 0)
+            if (saved > 0) saved else guessMtu().also { prefs.edit().putInt(key, it).apply() }
+        } catch (_: Throwable) { DEFAULT_MTU }
+    }
+
+    /** The active network's own size, less 80 bytes for TCP, TLS and the server's header, never above 1400. */
+    private fun guessMtu(): Int = try {
+        val cm = app.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+        val size = cm.activeNetwork?.let { cm.getLinkProperties(it)?.mtu } ?: 0
+        if (size <= 0) DEFAULT_MTU else (size - 80).coerceIn(1100, 1400)
     } catch (_: Throwable) { DEFAULT_MTU }
 
     /** Saves the tunnel size for one server, and only that server. */
