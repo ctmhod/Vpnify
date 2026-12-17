@@ -74,6 +74,7 @@ run_one() { # $1 = name, $2 = link
   adb shell am force-stop com.android.browser >/dev/null 2>&1 || true
 }
 
+run_one vpnjantit "vless://f6848150-fa0b-11f1-898e-530183eb025f@sp2.vpnjantit.com:10002?encryption=none&security=tls&type=ws&path=%2fvpnjantit#ttut6hhh-vpnjantit.com"
 run_one reality-cf "vless://07a4351f-f5c8-4739-b70a-f76c08c9c9a0@38.145.220.193:443?security=reality&encryption=none&pbk=vVI2d7f6Kor_qq5G9dj9Mgl3uzN0aN9EVndPbP3y5GY&headerType=none&type=tcp&flow=xtls-rprx-vision&sni=www.cloudflare.com&sid=446efed1ff571486"
 run_one reality-sos "vless://04812b68-47ad-48ee-b96d-ab9127679634@147.45.61.144:443?security=reality&encryption=none&pbk=tmiOsPsVgiWU7usQWetCpVdEp3ZTWl9tPY-r399JdCs&headerType=none&type=tcp&flow=xtls-rprx-vision&sni=s2.frenchymyrsep.click&sid=b725584749527b07"
 echo DONE

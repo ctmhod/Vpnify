@@ -678,29 +678,10 @@ object XrayController {
             .put("log", JSONObject().put("loglevel", if (phone) "info" else logLevel))
             .put("inbounds", inbounds)
             .put("outbounds", JSONArray().put(server.outbound(mark = !proxy && !phone)))
-        if (phone) {
-            // The tunnel carries IPv4 only (IPv6 is stopped inside it, see PhoneVpnService), so this device must never
-            // be handed an IPv6 address: an app that gets one tries it first and waits for a timeout, which looks like
-            // "the internet stopped working". Answering DNS with IPv4 records only makes every app go straight to
-            // IPv4, the path that works, instead of failing over after a wait.
-            json.put("dns", JSONObject().put("servers", JSONArray().put("1.1.1.1").put("8.8.8.8"))
-                .put("queryStrategy", "UseIPv4"))
-            json.put("outbounds", JSONArray().put(server.outbound(mark = false))
-                .put(JSONObject().put("tag", "dns-out").put("protocol", "dns")
-                    .put("settings", JSONObject().put("nonIPQuery", "drop")))
-                // Nothing is ever sent to an IPv6 address. Refusing it here answers the attempt at once instead of
-                // letting it wait for a server that has no IPv6, so an app falls back to IPv4 in the same moment.
-                .put(JSONObject().put("tag", "block").put("protocol", "blackhole")))
-            // UDP is carried as it always was, on every port. A rule that refused UDP 443 was tried in 1.0.1 and took
-            // every page down on the phone, so it is gone: nothing here may touch UDP again.
-            json.put("routing", JSONObject().put("rules", JSONArray()
-                .put(JSONObject().put("type", "field").put("port", 53).put("outboundTag", "dns-out"))
-                .put(JSONObject().put("type", "field").put("ip", JSONArray().put("::/0"))
-                    .put("outboundTag", "block"))))
-            // A failed connection has to look failed within seconds, not sit there until the app gives up.
-            json.put("policy", JSONObject().put("levels", JSONObject().put("0", JSONObject()
-                .put("handshake", 3).put("connIdle", 120))))
-        }
+        // The phone engine is exactly Routify's: one SOCKS inbound and the server, and nothing else. No DNS
+        // takeover, no blackhole and no routing rules, because that is the shape that works on Mahmoud's network.
+        // DNS from apps is answered by the tunnel's own resolver (198.18.0.2, see PhoneVpnService) and travels
+        // through the tunnel like any other traffic.
         return json.toString()
     }
 

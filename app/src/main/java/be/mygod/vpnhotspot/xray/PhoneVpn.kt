@@ -251,13 +251,10 @@ class PhoneVpnService : VpnService() {
         // so a 1400 byte packet leaves as a ~1480 byte one and a network whose real limit is lower drops it. Small
         // packets (DNS, a hello, a chat message) still get through, so the VPN looks up while big pages spin forever.
         // lwip takes its segment size from this number, so a smaller MTU is also a smaller segment size.
-        val mtu = XrayController.currentMtu()
+        // The same shape Routify's tunnel has, which is the one that works on Mahmoud's network: 1500, IPv4 only.
+        val mtu = 1500
         val b = Builder().setSession("Vpnify").setMtu(mtu)
-            // IPv4 carries the traffic. IPv6 gets an address and a ::/0 route so every IPv6 packet goes into the
-            // tunnel and stops there. Without a route the phone kept using the carrier's IPv6 next to the VPN, and
-            // a site could see the local address instead of the server's. Nothing leaves on IPv6.
             .addAddress("198.18.0.1", 32)
-            .addAddress("fdfe:dcba:9876::1", 128)
             // One resolver only, the one the tunnel answers itself. A second, public resolver here sends
             // lookups into the tunnel as plain UDP, and if that path is not carried the phone reports
             // "connected, no internet" even though the VPN is up.
@@ -274,8 +271,6 @@ class PhoneVpnService : VpnService() {
             check(n > 0) { "no apps to route" }
         } else b.addDisallowedApplication(packageName)
         for ((ip, len) in PhoneVpn.routes()) b.addRoute(ip, len)
-        // Everything IPv6 goes inside the tunnel too, so nothing can slip out beside it.
-        b.addRoute("::", 0)
         val fd = b.establish() ?: error("Android refused the VPN interface")
         tun = fd
         val cfg = File(getDir("xray", MODE_PRIVATE), "tun.yml")
