@@ -67,10 +67,15 @@ run_one() { # $1 = name, $2 = link
   adb shell run-as "$PKG" cat files/vpnify-diagnose.log 2>/dev/null | tail -20
   echo "---- app log ----"
   adb shell run-as "$PKG" cat files/routify-error.log 2>/dev/null | tail -20
-  echo "---- browse ----"
+  echo "---- browse: a small page first, then a big one ----"
+  adb shell am start -a android.intent.action.VIEW -d "https://example.com" >/dev/null 2>&1
+  sleep 20
+  shot "$name-3-example"
   adb shell am start -a android.intent.action.VIEW -d "https://github.com" >/dev/null 2>&1
-  sleep 12
-  shot "$name-3-browser"
+  sleep 22
+  shot "$name-4-browser"
+  echo "---- tunnel counters ----"
+  adb shell run-as "$PKG" cat files/routify-error.log 2>/dev/null | grep 'Tunnel check' | tail -4
   adb shell am force-stop com.android.browser >/dev/null 2>&1 || true
 }
 
