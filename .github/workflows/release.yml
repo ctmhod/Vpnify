@@ -75,7 +75,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           VER=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -1)
-          NOTES="Back to the network that worked: the rule that refused UDP 443 is gone, so UDP is carried exactly as before on every port. Nothing else changed. Installs over the previous build, same signing key."
+          NOTES="Diagnostic build, same behaviour as 1.0.2. The engine now writes every connection it opens and why one failed, the app walks a DNS+TCP+TLS probe through the tunnel every 20 seconds, and Settings has a Copy log button that copies all of it. Nothing about routing, MTU or QUIC changed. Installs over the previous build, same signing key."
           if gh release view "v$VER" >/dev/null 2>&1; then
             gh release upload "v$VER" out/Vpnify.apk --clobber
           else

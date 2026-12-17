@@ -509,6 +509,19 @@ object XrayController {
     } catch (_: Throwable) { }
 
     /** Last error lines of an Xray log, with ids and links hidden, for the error log. */
+    /** The last [lines] lines of an engine log, untouched, for the copied report. */
+    fun phoneLogTail(lines: Int): String = try {
+        File(dir, "phone.log").takeIf { it.exists() }?.readLines()?.takeLast(lines)?.joinToString("\n") ?: ""
+    } catch (_: Throwable) { "" }
+
+    /** An engine log that grows without end slows the phone down, so it is cut back when it gets large. */
+    private fun trimLog(name: String, maxBytes: Long = 1_500_000L) {
+        try {
+            val f = File(dir, name)
+            if (f.exists() && f.length() > maxBytes) f.writeText(f.readText().takeLast((maxBytes / 2).toInt()))
+        } catch (_: Throwable) { }
+    }
+
     fun logExcerpt(name: String): String = try {
         File(dir, name).takeIf { it.exists() }?.readText()?.takeLast(6000)?.lines()
             ?.filter { "[Error]" in it || "failed" in it.lowercase() }?.takeLast(3)
@@ -528,6 +541,7 @@ object XrayController {
             val resolved = withContext(Dispatchers.IO) { pinIfNeeded(resolve(server)) }
             lastResolved = resolved
             return withContext(Dispatchers.IO) {
+                trimLog("phone.log")
                 File(dir, "phone.json").writeText(config(resolved, proxy = true, phone = true))
                 val pb = ProcessBuilder("/system/bin/sh", "-c",
                     "echo \$\$ > ${quote(File(dir, "phone.pid").absolutePath)}; exec ${quote(lib)} run -c ${quote(File(dir, "phone.json").absolutePath)}")
@@ -589,7 +603,9 @@ object XrayController {
                 .put("streamSettings", JSONObject().put("sockopt", JSONObject().put("tproxy", "tproxy"))))
         }
         val json = JSONObject()
-            .put("log", JSONObject().put("loglevel", logLevel))
+            // For this device the engine logs every connection it opens and why one failed, so a report from the phone
+            // says which step stopped. It is the same engine and the same routing; only the amount written changes.
+            .put("log", JSONObject().put("loglevel", if (phone) "info" else logLevel))
             .put("inbounds", inbounds)
             .put("outbounds", JSONArray().put(server.outbound(mark = !proxy && !phone)))
         if (phone) {
