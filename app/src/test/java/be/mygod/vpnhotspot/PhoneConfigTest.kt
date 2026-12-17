@@ -29,21 +29,21 @@ class PhoneConfigTest {
     private fun config() = JSONObject(XrayController.config(server(), phone = true))
 
     @Test
-    fun quicIsRefusedBeforeAnythingElse() {
+    fun nothingTouchesUdp() {
+        // A rule that refused UDP 443 was tried once and took every page down on the phone: no rule may name UDP again.
         val rules = config().getJSONObject("routing").getJSONArray("rules")
-        val first = rules.getJSONObject(0)
-        assertEquals("UDP", "udp", first.getString("network"))
-        assertEquals(443, first.getInt("port"))
-        assertEquals("block", first.getString("outboundTag"))
+        for (i in 0 until rules.length()) {
+            assertTrue("no routing rule may select udp: $i", rules.getJSONObject(i).optString("network") != "udp")
+        }
     }
 
     @Test
     fun dnsAndIpv6AreUnchanged() {
         val rules = config().getJSONObject("routing").getJSONArray("rules")
-        val dns = rules.getJSONObject(1)
+        val dns = rules.getJSONObject(0)
         assertEquals(53, dns.getInt("port"))
         assertEquals("dns-out", dns.getString("outboundTag"))
-        val ipv6 = rules.getJSONObject(2)
+        val ipv6 = rules.getJSONObject(1)
         assertEquals("::/0", ipv6.getJSONArray("ip").getString(0))
         assertEquals("block", ipv6.getString("outboundTag"))
         assertEquals("UseIPv4", config().getJSONObject("dns").getString("queryStrategy"))

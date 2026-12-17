@@ -75,7 +75,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           VER=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -1)
-          NOTES="QUIC is refused inside the tunnel: a browser stops trying UDP 443 at once and loads the page over TCP, so facebook.com no longer fails with a QUIC error. DNS is untouched. Tunnel MTU stays at 1280, messages stay English, and a server is still settled once and never changed again. Installs over the previous build, same signing key."
+          NOTES="Back to the network that worked: the rule that refused UDP 443 is gone, so UDP is carried exactly as before on every port. Nothing else changed. Installs over the previous build, same signing key."
           if gh release view "v$VER" >/dev/null 2>&1; then
             gh release upload "v$VER" out/Vpnify.apk --clobber
           else
