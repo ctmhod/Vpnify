@@ -85,7 +85,7 @@ object Diagnostics {
             val hello = ByteArray(2)
             if (i.read(hello) != 2 || hello[1].toInt() != 0) return "${now()} proxy refused the SOCKS handshake"
             val host = CANARY_HOST.toByteArray()
-            o.write(byteArrayOf(5, 1, 0, 3, host.size.toByte()) + host + byteArrayOf(1, 0xBB))
+            o.write(byteArrayOf(5, 1, 0, 3, host.size.toByte()) + host + byteArrayOf(1, 0xBB.toByte()))
             o.flush()
             val reply = ByteArray(10)
             var n = 0
