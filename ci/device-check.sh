@@ -43,8 +43,11 @@ run_one() { # $1 = name, $2 = link
   adb shell am start -n "$PKG/be.mygod.vpnhotspot.MainActivity" >/dev/null
   sleep 8
   shot "$name-1-open"
-  tap content-desc "Connect" || tap text "Connect"
-  sleep 4
+  # The power circle is the only way in: its label "Not connected" also contains "connect", so tap the circle.
+  adb shell input tap 540 1303
+  sleep 5
+  tap text "OK" || tap text "Allow" || tap text "Got it" || true
+  sleep 3
   tap text "OK" || tap text "Allow" || true
   sleep 28
   shot "$name-2-after"
