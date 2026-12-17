@@ -30,23 +30,19 @@ class PhoneConfigTest {
 
     @Test
     fun nothingTouchesUdp() {
-        // A rule that refused UDP 443 was tried once and took every page down on the phone: no rule may name UDP again.
-        val rules = config().getJSONObject("routing").getJSONArray("rules")
-        for (i in 0 until rules.length()) {
-            assertTrue("no routing rule may select udp: $i", rules.getJSONObject(i).optString("network") != "udp")
-        }
+        // The phone engine has no routing at all: nothing may select, block or redirect UDP.
+        assertTrue("the phone engine must carry no routing rules", !config().has("routing"))
     }
 
     @Test
-    fun dnsAndIpv6AreUnchanged() {
-        val rules = config().getJSONObject("routing").getJSONArray("rules")
-        val dns = rules.getJSONObject(0)
-        assertEquals(53, dns.getInt("port"))
-        assertEquals("dns-out", dns.getString("outboundTag"))
-        val ipv6 = rules.getJSONObject(1)
-        assertEquals("::/0", ipv6.getJSONArray("ip").getString(0))
-        assertEquals("block", ipv6.getString("outboundTag"))
-        assertEquals("UseIPv4", config().getJSONObject("dns").getString("queryStrategy"))
+    fun thePhoneEngineIsRoutifysShape() {
+        // Routify's tunnel is the one that works on Mahmoud's network: one inbound, one outbound, and no DNS
+        // takeover or blackhole of its own. Anything added here is a change to that shape.
+        val c = config()
+        assertTrue("no DNS block of the app's own", !c.has("dns"))
+        val outs = c.getJSONArray("outbounds")
+        assertEquals("exactly one outbound: the server", 1, outs.length())
+        assertEquals("vless", outs.getJSONObject(0).getString("protocol"))
     }
 
     @Test
@@ -55,8 +51,5 @@ class PhoneConfigTest {
         assertEquals("socks", inbound.getString("protocol"))
         assertTrue("DNS is UDP, so the local proxy must carry it",
             inbound.getJSONObject("settings").getBoolean("udp"))
-        val outs = config().getJSONArray("outbounds")
-        assertTrue("a blackhole outbound must exist for the rules above",
-            (0 until outs.length()).any { outs.getJSONObject(it).optString("tag") == "block" })
     }
 }
