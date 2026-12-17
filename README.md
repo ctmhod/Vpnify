@@ -6,6 +6,14 @@
 
 Vpnify is a small Android app that does one thing: a VLESS or VMess VPN. Paste a server link, tap Connect.
 
+## Screenshots
+
+| Main | Servers | Add a server |
+| --- | --- | --- |
+| <img src="docs/screenshots/01-main.png" width="240" alt="The main screen: the server in use, the Connect button and the ping"> | <img src="docs/screenshots/02-servers.png" width="240" alt="The saved servers sheet"> | <img src="docs/screenshots/03-add-server.png" width="240" alt="Add a server: scan a QR code or paste a link"> |
+| **Paste a link** | **Settings** | |
+| <img src="docs/screenshots/04-paste.png" width="240" alt="Pasting a vless:// or vmess:// link"> | <img src="docs/screenshots/05-settings.png" width="240" alt="Settings: connect automatically, DNS server and theme, with the About rows under them"> | |
+
 ## Install
 
 Get the latest signed APK from the [download page](https://ctmhod.github.io/Vpnify/) or from [Releases](https://github.com/ctmhod/Vpnify/releases). Android 10 or newer.
