@@ -67,6 +67,10 @@ run_one() { # $1 = name, $2 = link
   adb shell run-as "$PKG" cat files/vpnify-diagnose.log 2>/dev/null | tail -20
   echo "---- app log ----"
   adb shell run-as "$PKG" cat files/routify-error.log 2>/dev/null | tail -20
+  echo "---- the config the engine was actually given ----"
+  adb shell run-as "$PKG" cat app_xray/phone.json 2>/dev/null | head -c 2000; echo
+  echo "---- the tunnel interface ----"
+  adb shell ip addr show tun0 2>/dev/null | head -4
   echo "---- browse: a small page first, then a big one ----"
   adb shell am start -a android.intent.action.VIEW -d "https://example.com" >/dev/null 2>&1
   sleep 20
