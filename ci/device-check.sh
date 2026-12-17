@@ -78,10 +78,23 @@ run_one() { # $1 = name, $2 = link
   adb shell am start -a android.intent.action.VIEW -d "https://github.com" >/dev/null 2>&1
   sleep 22
   shot "$name-4-browser"
-  echo "---- the tunnel measured from here: UDP (QUIC's own path) and a download with two pages ----"
+  echo "---- the tunnel measured from here: a download with two pages at the same time ----"
   adb forward tcp:18081 tcp:1081 >/dev/null 2>&1 || echo "adb forward failed"
-  python3 ci/socks-udp-probe.py 127.0.0.1 18081 www.youtube.com 443 || true
   python3 ci/socks-tcp-test.py 127.0.0.1 18081 || true
+  echo "---- UDP and QUIC from the phone itself ----"
+  # The phone's shell is inside the VPN like every other app, so a datagram sent here takes the tunnel. The first
+  # target is the tunnel's own resolver, 198.18.0.2: no answer can come from it except through the tunnel, which
+  # proves both that this traffic is captured and that UDP comes back. The second is a real QUIC handshake attempt.
+  NC=$(adb shell 'command -v nc 2>/dev/null || echo toybox nc' | tr -d '\r')
+  echo "netcat on the device: $NC"
+  adb shell "printf '%b' '\\022\\064\\001\\000\\000\\001\\000\\000\\000\\000\\000\\000\\007example\\003com\\000\\000\\001\\000\\001' > /data/local/tmp/dnsq.bin"
+  echo "query bytes: $(adb shell 'wc -c < /data/local/tmp/dnsq.bin' | tr -d '\r')"
+  echo "DNS over UDP to the tunnel's resolver 198.18.0.2:53:"
+  adb shell "cat /data/local/tmp/dnsq.bin | $NC -u -w 6 198.18.0.2 53 | od -An -tx1 | head -4" | tr -d '\r'
+  YT_IP=$(getent hosts www.youtube.com | awk '{print $1}' | head -1)
+  echo "QUIC version-negotiation probe to $YT_IP:443:"
+  adb shell "printf '%b' '\\300\\032\\052\\072\\01012345678\\010abcdefgh' > /data/local/tmp/quic.bin; head -c 1168 /dev/zero >> /data/local/tmp/quic.bin; wc -c < /data/local/tmp/quic.bin"
+  adb shell "cat /data/local/tmp/quic.bin | $NC -u -w 8 $YT_IP 443 | od -An -tx1 | head -4" | tr -d '\r'
   echo "---- youtube, then github, then a 5 MB file while another page opens ----"
   adb shell am start -a android.intent.action.VIEW -d "https://www.youtube.com" >/dev/null 2>&1
   sleep 25
