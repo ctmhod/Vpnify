@@ -39,10 +39,16 @@ object Diagnostics {
             append(out, now() + " probes started: local proxy port " + port + ", listening " + (if (listening(port)) "yes" else "no"))
             append(out, directLine())
             while (!Thread.currentThread().isInterrupted) {
-                val line = try {
+                fun once(): String = try {
                     probe(port)
                 } catch (e: Throwable) {
                     (now() + " the probe itself failed: " + e.javaClass.simpleName + " " + (e.message ?: "")).trim()
+                }
+                var line = once()
+                if (!line.contains(" ok: ")) {
+                    // A lost packet looks exactly like a dead path, so one more try before calling it a failure.
+                    append(out, now() + " that attempt failed, trying once more")
+                    line = once()
                 }
                 append(out, line)
                 if (!line.contains(" ok: ")) append(out, directLine())
@@ -157,7 +163,8 @@ object Diagnostics {
             ctx.init(null, factory.trustManagers, null)
             val ssl = ctx.socketFactory.createSocket(s, CANARY_HOST, 443, true) as SSLSocket
             ssl.sslParameters = ssl.sslParameters.apply { serverNames = listOf(javax.net.ssl.SNIHostName(CANARY_HOST)) }
-            ssl.soTimeout = 8_000
+            // Three seconds, not eight: the probe is there to say quickly that this path is not carrying TLS.
+            ssl.soTimeout = 3_000
             val tlsBegan = ms()
             try {
                 ssl.startHandshake()
@@ -189,7 +196,7 @@ object Diagnostics {
             val all = XrayController.savedServers()
             sb.appendLine("servers: " + all.size + ", selected index " + XrayController.selected)
             sb.appendLine("server: " + (all.getOrNull(XrayController.selected)?.describe() ?: "none"))
-            sb.appendLine("tunnel MTU 1280 | DNS " + XrayController.dnsServer)
+            sb.appendLine("tunnel MTU " + XrayController.currentMtu() + " | DNS " + XrayController.dnsServer)
             sb.appendLine("last connection trial: " + XrayController.lastTrialInfo().ifEmpty { "(none yet)" })
             sb.appendLine("pinned certificate for this server: " + XrayController.pinState())
             sb.appendLine()

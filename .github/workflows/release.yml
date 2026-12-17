@@ -75,7 +75,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           VER=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -1)
-          NOTES="Diagnostic build 1.0.4, same behaviour as 1.0.2 apart from the log. The probes start as soon as the app opens, the log says whether the local proxy is listening, every tunnel failure is paired with what the server itself answers, both engine logs (phone.log and test.log) are included, and a section with nothing in it now says why. Pinning says whether it failed and that it continued. The engine now writes every connection it opens and why one failed, the app walks a DNS+TCP+TLS probe through the tunnel every 20 seconds, and Settings has a Copy log button that copies all of it. Nothing about routing, MTU or QUIC changed. Installs over the previous build, same signing key."
+          NOTES="Diagnostic build 1.0.4, same behaviour as 1.0.3 apart from the log. The TLS probe gives up after 3 seconds instead of 8 and retries once, so a lost packet no longer looks like a dead path. The probes start as soon as the app opens, every tunnel failure is paired with what the server itself answers, both engine logs are included, and a section with nothing in it now says why. The tunnel size is now kept per server instead of one number for all of them; nothing changes until a size is settled for a server."
           if gh release view "v$VER" >/dev/null 2>&1; then
             gh release upload "v$VER" out/Vpnify.apk --clobber
           else

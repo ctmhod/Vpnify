@@ -32,6 +32,7 @@ object XrayController {
     const val SOCKS_PORT = 1080
     /** Local SOCKS port of the separate engine this phone uses when root mode is on. */
     const val PHONE_PORT = 1081
+    const val DEFAULT_MTU = 1280
     /** Loopback SOCKS port on the root engine, used only to test that the server passes traffic. */
     const val CHECK_PORT = 1082
     /** Bit 25: marks UDP that TPROXY hands to Xray (routed to loopback by a policy rule). */
@@ -527,6 +528,19 @@ object XrayController {
             name + ": unreadable (" + e.javaClass.simpleName + ")"
         }
     }
+
+    /** The tunnel size settled for one server. 1280 until something better has been settled for it. */
+    fun mtuFor(server: XrayServer?): Int = try {
+        if (server == null) DEFAULT_MTU else prefs.getInt("mtu:" + server.host + ":" + server.port, DEFAULT_MTU)
+    } catch (_: Throwable) { DEFAULT_MTU }
+
+    /** Saves the tunnel size for one server, and only that server. */
+    fun setMtu(server: XrayServer, mtu: Int) {
+        try { prefs.edit().putInt("mtu:" + server.host + ":" + server.port, mtu).apply() } catch (_: Throwable) { }
+    }
+
+    /** The tunnel size for whatever server the phone engine was last started with. */
+    fun currentMtu(): Int = mtuFor(lastResolved ?: try { parsedServer(selected) } catch (_: Throwable) { null })
 
     /** What the last connection trial said, or an empty string when Connect has not run one. */
     fun lastTrialInfo(): String = lastInfo
