@@ -16,7 +16,7 @@ android {
         applicationId = "app.vpnify"
         minSdk = 29
         targetSdk = 37
-        versionCode = 103300
+        versionCode = 103400
         versionName = "1.0.0"
         ndk {
             // One universal APK: 64-bit ARM, 32-bit ARM and x86_64.

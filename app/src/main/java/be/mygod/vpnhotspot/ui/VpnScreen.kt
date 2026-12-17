@@ -232,8 +232,8 @@ fun VpnScreen() {
     Box(Modifier.fillMaxSize().background(Background)) {
         MainScreen(
             brand = "Vpnify",
-            serverName = current?.name ?: "No server yet",
-            serverHint = if (current == null) "Tap to add your server" else "Tap to choose another server",
+            serverName = current?.name ?: "مفيش سيرفر لسه",
+            serverHint = if (current == null) "اضغط تضيف سيرفرك" else "اضغط تختار سيرفر تاني",
             connected = connected,
             busy = busy,
             status = engineStatus,
@@ -502,11 +502,11 @@ private fun MainScreen(
             if (pinging) {
                 CircularProgressIndicator(Modifier.size(14.dp), color = Faint, strokeWidth = 2.dp)
                 Spacer(Modifier.width(8.dp))
-                Text("Measuring...", fontSize = 13.sp, color = Faint)
+                Text("بيقيس…", fontSize = 13.sp, color = Faint)
             } else {
                 LineIcon(Glyph.Bolt, Faint, 15.dp, 1.5.dp)
                 Spacer(Modifier.width(7.dp))
-                Text(pingText.ifBlank { "Test ping" }, fontSize = 13.sp, color = Faint)
+                Text(pingText.ifBlank { "قياس البينج" }, fontSize = 13.sp, color = Faint)
             }
         }
         }
