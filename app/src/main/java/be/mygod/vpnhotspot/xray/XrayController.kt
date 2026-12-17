@@ -385,7 +385,7 @@ object XrayController {
         try {
             if (recentlyVerified(server)) return@withContext server
             val lib = prepareBinary() ?: return@withContext server
-            _message.value = "Checking the server..."
+            _message.value = "بيفحص السيرفر…"
             val began = android.os.SystemClock.elapsedRealtime()
             val deadline = began + AUTOFIX_BUDGET_MS
             // The saved settings first, then one change at a time, the change that fixes most servers first. The same
