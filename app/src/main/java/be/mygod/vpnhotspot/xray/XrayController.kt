@@ -340,12 +340,12 @@ object XrayController {
         variants += SAVED_LABEL to base
         if (base.mux) variants += "من غير mux" to base.copy(mux = false)
         if (base.network == "ws" && base.security == "tls") {
+            if (base.alpn != "http/1.1") variants += "ALPN = http/1.1" to base.copy(alpn = "http/1.1")
             if (base.fingerprint != "chrome") variants += "بصمة chrome" to base.copy(fingerprint = "chrome")
             if (base.fingerprint != "go") variants += "بصمة go (رسالة Xray العادية)" to base.copy(fingerprint = "go")
-            if (base.alpn != "http/1.1") variants += "ALPN = http/1.1" to base.copy(alpn = "http/1.1")
             if (base.mux) variants += "من غير mux + بصمة chrome" to base.copy(mux = false, fingerprint = "chrome")
             if (base.mux) variants += "من غير mux + ALPN = http/1.1" to base.copy(mux = false, alpn = "http/1.1")
-            if (base.alpn != "http/1.1" && base.fingerprint != "chrome") variants += "ALPN = http/1.1 + بصمة chrome" to base.copy(alpn = "http/1.1", fingerprint = "chrome")
+            variants += "ALPN = http/1.1 + بصمة chrome" to base.copy(alpn = "http/1.1", fingerprint = "chrome")
             for (fp in listOf("android", "ios", "firefox", "safari", "randomized")) if (base.fingerprint.ifEmpty { "android" } != fp) variants += "بصمة $fp" to base.copy(fingerprint = fp)
             val srvName = base.hostName.ifEmpty { base.host }
             if (base.sni.isNotEmpty() && base.wsHost.isNotEmpty() && !base.sni.equals(base.wsHost, true)) variants += "Host = SNI (${base.sni})" to base.copy(wsHost = base.sni)
@@ -388,23 +388,22 @@ object XrayController {
             _message.value = "بيفحص السيرفر…"
             val began = android.os.SystemClock.elapsedRealtime()
             val deadline = began + AUTOFIX_BUDGET_MS
-            // The saved settings first, then one change at a time, the change that fixes most servers first. The same
-            // settings are never tried twice: with mux already off, "mux off" is the saved link again, and a repeated
-            // trial only eats the time the next candidate needs.
-            val list = mutableListOf<Pair<String, XrayServer>>()
-            fun add(label: String, v: XrayServer) {
-                val key = v.toLink()
-                if (list.none { it.second.toLink() == key }) list += label to v
+            // The candidates and their order are exactly as they were, one change at a time. The only change here is
+            // that the same settings are never tried twice: with mux already off, "mux off" is the saved link again,
+            // and a repeated trial only eats the time the next candidate needs.
+            val list = mutableListOf<Pair<String, XrayServer>>("as saved" to server)
+            if (server.network == "ws" && server.security == "tls" && server.alpn != "http/1.1") list += "ALPN http/1.1" to server.copy(alpn = "http/1.1")
+            if (server.mux) list += "multiplexing off" to server.copy(mux = false)
+            if (server.network == "ws" && server.security == "tls") {
+                if (server.alpn != "http/1.1") list += "ALPN http/1.1, multiplexing off" to server.copy(alpn = "http/1.1", mux = false)
+                if (server.fingerprint != "chrome") list += "fingerprint chrome" to server.copy(fingerprint = "chrome", mux = false)
+                list += "fingerprint go" to server.copy(fingerprint = "go", mux = false)
             }
-            add(SAVED_LABEL, server)
-            val wsTls = server.network == "ws" && server.security == "tls"
-            if (wsTls && server.fingerprint != "chrome") add("بصمة chrome", server.copy(fingerprint = "chrome"))
-            if (server.mux) add("من غير mux", server.copy(mux = false))
-            if (wsTls && server.mux && server.fingerprint != "chrome") add("من غير mux + بصمة chrome", server.copy(mux = false, fingerprint = "chrome"))
-            if (wsTls && server.alpn != "http/1.1") add("ALPN = http/1.1", server.copy(alpn = "http/1.1"))
-            if (wsTls) add("بصمة go", server.copy(fingerprint = "go", mux = false))
-            val total = list.size
-            for ((index, pair) in list.withIndex()) {
+            // The first of each link wins, so the order above is kept as it is.
+            val unique = mutableListOf<Pair<String, XrayServer>>()
+            for (pair in list) if (unique.none { it.second.toLink() == pair.second.toLink() }) unique += pair
+            val total = unique.size
+            for ((index, pair) in unique.withIndex()) {
                 val (label, v) = pair
                 if (deadline - android.os.SystemClock.elapsedRealtime() < MIN_TRIAL_MS) {
                     appendLog("Auto-check: no time left after $index of $total, connecting with the saved settings")
@@ -415,7 +414,7 @@ object XrayController {
                 val (bad, _) = try { trial(v, lib, quick = true, deadline = deadline) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Throwable) { "error ${e.javaClass.simpleName}" to "" }
                 if (bad.isEmpty()) {
                     markVerified(v)
-                    if (label != SAVED_LABEL) appendLog("Auto-check: the saved settings got no data back, but \"$label\" works. Using and saving it.")
+                    if (label != "as saved") appendLog("Auto-check: the saved settings got no data back, but \"$label\" works. Using and saving it.")
                     else appendLog("Auto-check: the saved settings work.")
                     return@withContext v
                 }
