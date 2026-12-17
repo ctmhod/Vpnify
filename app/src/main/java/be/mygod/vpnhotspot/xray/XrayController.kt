@@ -706,9 +706,36 @@ object XrayController {
 
 
     /** Xray ships as a real native library (libxray.so) that Android extracts into the app's native-lib folder. */
+    /**
+     * The engine binary, wherever this install keeps it. Normally the installer unpacks it next to the app; when it does
+     * not, the same file is inside the APK and is taken out once, into the app's own folder.
+     */
     private fun prepareBinary(): String? {
-        val f = File(app.applicationInfo.nativeLibraryDir, "libxray.so")
-        return f.takeIf { it.exists() }?.absolutePath
+        val direct = File(app.applicationInfo.nativeLibraryDir, "libxray.so")
+        if (direct.exists()) return direct.absolutePath
+        return try {
+            val abi = android.os.Build.SUPPORTED_ABIS.firstOrNull {
+                it == "arm64-v8a" || it == "armeabi-v7a" || it == "x86_64" || it == "x86"
+            } ?: "arm64-v8a"
+            val out = File(app.filesDir, "libxray.so")
+            if (!out.exists() || out.length() == 0L) {
+                val apk = java.util.zip.ZipFile(app.applicationInfo.sourceDir)
+                try {
+                    val entry = apk.getEntry("lib/" + abi + "/libxray.so") ?: return null
+                    apk.getInputStream(entry).use { input -> out.outputStream().use { input.copyTo(it) } }
+                } finally {
+                    try { apk.close() } catch (_: Throwable) { }
+                }
+            }
+            out.setExecutable(true)
+            if (out.exists() && out.length() > 0L) {
+                appendLog("Engine binary: taken out of the APK for " + abi)
+                out.absolutePath
+            } else null
+        } catch (e: Throwable) {
+            appendLog("Engine binary: " + e.javaClass.simpleName + " " + (e.message ?: ""))
+            null
+        }
     }
 
     /** Go's resolver has no resolv.conf on Android, so resolve the server name here and keep the name for SNI and Host. */
