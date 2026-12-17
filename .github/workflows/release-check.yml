@@ -1,0 +1,35 @@
+name: Release check
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools'
+      - name: Take the published APK
+        run: curl -sSL -o /tmp/Vpnify.apk https://github.com/ctmhod/Vpnify/releases/latest/download/Vpnify.apk && sha256sum /tmp/Vpnify.apk && ls -l /tmp/Vpnify.apk
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run on the device
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 29
+          target: default
+          arch: x86_64
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -memory 3072 -skin 1080x2340
+          disable-animations: true
+          script: bash ci/check-release.sh /tmp/Vpnify.apk
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: release-shots
+          path: shots
