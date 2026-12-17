@@ -14,5 +14,5 @@ lifecycle-runtime-compose = { module = "androidx.lifecycle:lifecycle-runtime-com
 timber = "com.jakewharton.timber:timber:5.0.1"
 
 [plugins]
-android-application = "com.android.application:9.3.1"
-compose-compiler = "org.jetbrains.kotlin.plugin.compose:2.4.10"
+android-application = "com.android.application:9.5.3"
+compose-compiler = "org.jetbrains.kotlin.plugin.compose:2.5.0"
