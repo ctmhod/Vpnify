@@ -965,6 +965,9 @@ object XrayController {
                     return if (first < 0 || last < 0) -1L else last - first
                 }
                 val restartTimes = ArrayDeque<Long>()
+                // A download that has just ended says nothing about the tunnel: the health test waits a while after
+                // the last moment data was moving, so it never cuts a connection that is only between two requests.
+                var lastBusyAt = 0L
                 var lastNetUp = true
                 var conntrackFull = false
                 fun restarts() = try { File(dir, "restarts").takeIf { it.exists() }?.readLines()?.size ?: 0 } catch (_: Throwable) { 0 }
@@ -976,6 +979,7 @@ object XrayController {
                     while (traffic.size > 5) traffic.removeFirst()
                     val moved = movedLast10s()
                     val busy = moved >= HealthGate.DEFAULT_BUSY_BYTES
+                    if (busy) lastBusyAt = android.os.SystemClock.elapsedRealtime()
                     if (busy && !busyLogged) {
                         busyLogged = true
                         appendLog("Health: the tunnel is carrying data (${moved / 1024} KB in the last 10 s), so a slow check is not a failure and nothing is restarted")
@@ -1034,7 +1038,8 @@ object XrayController {
                     // Every 10 s, and only while the tunnel is quiet: during a download the link is full and a small
                     // test request can take longer than its own timeout, which says nothing about the tunnel. Restarting
                     // on that is what cut a working connection for a few seconds.
-                    if (keepHealthy && tick % 4 == 0 && !busy &&
+                    val quietFor = android.os.SystemClock.elapsedRealtime() - lastBusyAt
+                    if (keepHealthy && tick % 4 == 0 && !busy && quietFor > 15_000 &&
                             try { File(dir, "state").readText().trim() } catch (_: Throwable) { "" } == "proxy") {
                         if (!networkUp()) {
                             if (!paused) { paused = true; appendLog("Health: no network, checks paused until it is back") }
