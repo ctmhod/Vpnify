@@ -123,19 +123,19 @@ private class CameraHolder(
 
     fun start(view: TextureView, width: Int, height: Int, onError: (String) -> Unit) {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
-            onError("Camera permission is needed to scan a code.")
+            onError("لازم إذن الكاميرا عشان تمسح الكود.")
             return
         }
         try {
             val manager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
             val id = manager.cameraIdList.firstOrNull { c ->
                 manager.getCameraCharacteristics(c).get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_BACK
-            } ?: manager.cameraIdList.firstOrNull() ?: run { onError("No camera on this device."); return }
+            } ?: manager.cameraIdList.firstOrNull() ?: run { onError("الجهاز ده مفيش فيه كاميرا."); return }
             val t = HandlerThread("vpnify-camera").also { it.start() }
             thread = t
-            val looper = t.looper ?: run { onError("The camera could not start on this device."); return }
+            val looper = t.looper ?: run { onError("الكاميرا ماشتغلتش على الجهاز ده."); return }
             handler = Handler(looper)
-            val surfaceTexture = view.surfaceTexture ?: run { onError("The camera preview is not ready."); return }
+            val surfaceTexture = view.surfaceTexture ?: run { onError("الكاميرا لسه ماجهزتش. جرّب تاني."); return }
             val chars = manager.getCameraCharacteristics(id)
             val map = chars.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
             val sizes = map?.getOutputSizes(ImageFormat.YUV_420_888)?.toList().orEmpty()
@@ -214,20 +214,20 @@ private class CameraHolder(
                                 session = s
                                 try { s.setRepeatingRequest(request, null, handler) } catch (_: Throwable) { }
                             }
-                            override fun onConfigureFailed(s: CameraCaptureSession) { onError("The camera could not start.") }
+                            override fun onConfigureFailed(s: CameraCaptureSession) { onError("الكاميرا ماشتغلتش. جرّب تاني.") }
                         }, handler)
                     } catch (e: Throwable) {
-                        onError("The camera could not start (${e.javaClass.simpleName}).")
+                        onError("الكاميرا ماشتغلتش (${e.javaClass.simpleName}).")
                     }
                 }
                 override fun onDisconnected(camera: CameraDevice) { camera.close(); device = null }
                 override fun onError(camera: CameraDevice, error: Int) {
                     camera.close(); device = null
-                    onError("The camera reported an error ($error).")
+                    onError("الكاميرا قالت إن فيه خطأ ($error).")
                 }
             }, handler)
         } catch (e: Throwable) {
-            onError("The camera did not open (${e.javaClass.simpleName}). Paste the link instead.")
+            onError("الكاميرا مافتحتش (${e.javaClass.simpleName}). الصق اللينك بدالها.")
         }
     }
 

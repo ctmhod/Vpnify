@@ -26,7 +26,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -50,6 +52,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -89,6 +92,7 @@ fun VpnScreen() {
     var confirmDelete by remember { mutableStateOf<Int?>(null) }
     var editing by remember { mutableStateOf<Int?>(null) }
     var pasteOpen by remember { mutableStateOf(false) }
+    var testOpen by remember { mutableStateOf(false) }
     var pingText by remember { mutableStateOf("") }
     var pinging by remember { mutableStateOf(false) }
     var pasteText by remember { mutableStateOf("") }
@@ -145,11 +149,11 @@ fun VpnScreen() {
             permTick++
         } else {
             permFlow = false
-            VpnEngine.setStatus("Android needs the VPN permission before Vpnify can connect.")
+            VpnEngine.setStatus("لازم إذن الـ VPN عشان Vpnify يتصل.")
         }
     }
     val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) screen = Screen.Scan else VpnEngine.setStatus("Camera permission is needed to scan a code.")
+        if (granted) screen = Screen.Scan else VpnEngine.setStatus("لازم إذن الكاميرا عشان تمسح الكود.")
     }
 
     LaunchedEffect(permFlow, permTick) {
@@ -192,10 +196,7 @@ fun VpnScreen() {
     LaunchedEffect(Unit) {
         if (AppSettings.autoConnect && !VpnEngine.connected.value) {
             val s = XrayController.savedServers().getOrNull(XrayController.selected)
-            if (s != null) {
-                val ask = try { PhoneVpn.consentIntent(context) } catch (_: Throwable) { null }
-                if (ask == null) doConnect(s)
-            }
+            if (s != null) startConnect(s)
         }
     }
 
@@ -220,7 +221,7 @@ fun VpnScreen() {
             serverHint = if (current == null) "Tap to add your server" else "Tap to choose another server",
             connected = connected,
             busy = busy,
-            status = if (connected) engineStatus.ifBlank { "Connected" } else engineStatus,
+            status = engineStatus,
             onChip = { screen = Screen.Servers },
             onEdit = { if (current != null) editing = selected },
             hasServer = current != null,
@@ -280,6 +281,8 @@ fun VpnScreen() {
                     Spacer(Modifier.height(12.dp))
                     HairLine()
                     Spacer(Modifier.height(4.dp))
+                    if (current != null) ListRow(Glyph.Bolt, "اختبار الاتصال",
+                        "بيجرّب السيرفر ويقولك المشكلة فين", onClick = { testOpen = true })
                     ListRow(Glyph.Qr, "Add a server", "Scan a code or paste a link", onClick = { screen = Screen.Add })
                     // Only when there is a server to share; with none, "Add a server" is the only row.
                     if (current != null) ListRow(Glyph.Link, "Share this server", "QR code, share sheet or copy the link",
@@ -324,6 +327,17 @@ fun VpnScreen() {
         if (screen == Screen.Settings) {
             SettingsScreen(onBack = { screen = Screen.Main })
         }
+        if (testOpen && current != null) {
+            TestSheet(
+                server = current,
+                onClose = { testOpen = false },
+                onApply = { picked ->
+                    save(links.map { if (it == current.toLink()) picked.toLink() else it }, selected)
+                    testOpen = false
+                    if (connected) scope.launch { VpnEngine.disconnect(); VpnEngine.connect(picked) }
+                },
+            )
+        }
         if (screen == Screen.Scan) {
             ScanScreen(
                 onBack = { screen = Screen.Main },
@@ -361,7 +375,7 @@ fun VpnScreen() {
             },
             confirmButton = {
                 TextButton(onClick = {
-                    if (XrayServer.parse(pasteText) == null) pasteError = "That is not a valid vless:// or vmess:// link"
+                    if (XrayServer.parse(pasteText) == null) pasteError = "ده مش لينك vless:// أو vmess:// صح"
                     else { addLink(pasteText); pasteOpen = false; screen = Screen.Main }
                 }) { Text("Add", color = Blue, fontWeight = FontWeight.Bold) }
             },
@@ -415,18 +429,20 @@ private fun MainScreen(
             verticalArrangement = Arrangement.Center,
         ) {
             Text(
-                if (connected) "Connected" else if (busy) "Connecting..." else "Not connected",
+                if (connected) "متصل" else if (busy) "بيتصل…" else "مش متصل",
                 fontSize = 34.sp, fontWeight = FontWeight.Bold, color = Ink,
             )
             Spacer(Modifier.height(8.dp))
             Text(
                 when {
-                    connected -> "Your connection is private"
-                    busy -> "Just a moment"
+                    // While connecting, this line is the real step the app is on, never a placeholder.
+                    busy -> status.ifBlank { "لحظة…" }
+                    connected && status.isNotBlank() && status != "متصل" -> status
+                    connected -> "اتصالك بقى خاص"
                     status.isNotBlank() -> status
-                    else -> "Tap the button to connect"
+                    else -> "اضغط الزرار عشان يتصل"
                 },
-                fontSize = 16.sp, color = Muted,
+                fontSize = 16.sp, color = Muted, lineHeight = 22.sp,
             )
             Spacer(Modifier.height(28.dp))
             Box(Modifier.size(250.dp).clip(CircleShape).background(Tint), contentAlignment = Alignment.Center) {
@@ -579,6 +595,83 @@ private fun ShareScreen(server: XrayServer, onBack: () -> Unit, onEdit: () -> Un
             GhostButton("Copy link", Glyph.Copy) {
                 val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 cm.setPrimaryClip(ClipData.newPlainText("Vpnify server", link))
+            }
+        }
+    }
+}
+
+/**
+ * The deep test behind "اختبار الاتصال": every setting is tried with a real request, and each line is shown the moment
+ * it is known. Nothing is saved until the person taps the setting that worked, so a test never changes his server.
+ */
+@Composable
+private fun TestSheet(server: XrayServer, onClose: () -> Unit, onApply: (XrayServer) -> Unit) {
+    val lines = remember { mutableStateListOf<String>() }
+    val ui = rememberCoroutineScope()
+    var running by remember { mutableStateOf(true) }
+    var best by remember { mutableStateOf<XrayServer?>(null) }
+    var bestLabel by remember { mutableStateOf("") }
+    // Leaving the sheet cancels the test: the temporary engine is stopped by connectionTest's own finally block.
+    LaunchedEffect(server.toLink()) {
+        val out = try {
+            XrayController.connectionTest(server) { line -> ui.launch { lines.add(line) } }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            lines.add("الاختبار وقف: ${e.javaClass.simpleName}")
+            emptyList()
+        }
+        val pass = out.filter { it.ok }
+        val top = pass.maxByOrNull { it.kbps }
+        if (top != null && top.label != XrayController.SAVED_LABEL) {
+            best = top.server
+            bestLabel = top.label
+        }
+        running = false
+    }
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = onClose,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+    ) {
+        androidx.compose.material3.Surface(Modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxSize().background(Background).statusBarsPadding().navigationBarsPadding()) {
+                ScreenBar(title = "اختبار الاتصال", subtitle = server.name, onBack = onClose)
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
+                    lines.forEach { line ->
+                        val ok = line.startsWith("  شغال")
+                        val bad = line.startsWith("  فشل")
+                        val result = line.startsWith("النتيجة")
+                        Text(
+                            line,
+                            fontSize = 13.sp,
+                            lineHeight = 19.sp,
+                            color = when {
+                                ok -> Green
+                                bad -> Danger
+                                result -> Ink
+                                else -> Muted
+                            },
+                            fontWeight = if (result) FontWeight.Bold else FontWeight.Normal,
+                            modifier = Modifier.padding(vertical = 3.dp),
+                        )
+                    }
+                    if (running) {
+                        Row(Modifier.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            CircularProgressIndicator(Modifier.size(14.dp), color = Blue, strokeWidth = 2.dp)
+                            Spacer(Modifier.width(8.dp))
+                            Text("بيجرّب… ده ممكن ياخد دقيقة", fontSize = 13.sp, color = Faint)
+                        }
+                    }
+                    Spacer(Modifier.height(16.dp))
+                }
+                Column(
+                    Modifier.padding(horizontal = 22.dp).padding(bottom = 18.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    val pick = best
+                    if (pick != null) PrimaryButton("استخدم \"$bestLabel\"") { onApply(pick) }
+                    GhostButton(if (running) "وقف" else "تمام", onClick = onClose)
+                }
             }
         }
     }

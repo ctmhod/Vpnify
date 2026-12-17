@@ -75,7 +75,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           VER=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -1)
-          NOTES="Every attempt to reach an IPv6 address is refused at once instead of waiting, so apps go straight to IPv4. DNS gives IPv4 addresses only. IPv4 is unchanged. Installs over the previous build, same signing key."
+          NOTES="The connection screen now shows every step as it happens, and says in plain words why a server failed. Servers has a Test connection button that tries each setting with a real request and saves the one that works. The same settings are never tried twice, so a slow server no longer eats the time the next attempt needs. Messages are in Arabic. IPv6 and DNS are unchanged. Installs over the previous build, same signing key."
           if gh release view "v$VER" >/dev/null 2>&1; then
             gh release upload "v$VER" out/Vpnify.apk --clobber
           else

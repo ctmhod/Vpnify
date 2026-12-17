@@ -123,7 +123,7 @@ fun ServerEditor(start: XrayServer, inUse: Boolean, onClose: () -> Unit, onSave:
         }
         if (msg != null) { error = msg; return }
         val out = s.copy(port = p!!, host = s.host.trim(), hostName = "", id = s.id.trim(), name = s.name.ifBlank { s.host })
-        if (XrayServer.parse(out.toLink()) == null) error = "These values do not make a valid link" else onSave(out)
+        if (XrayServer.parse(out.toLink()) == null) error = "القيم دي مش بتكوّن لينك صح" else onSave(out)
     }
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Surface(Modifier.fillMaxSize()) {

@@ -52,7 +52,7 @@ object PhoneVpn {
                 offForFailure = true; failCount = 0
                 XrayController.appendLog("Server stopped answering: $bad. This device uses the normal connection again.")
                 try { PhoneVpnService.instance?.shutdown() } catch (_: Throwable) { }
-                _status.value = "Server not answering. This device uses the normal connection until it answers."
+                _status.value = "السيرفر مش بيرد. الموبايل رجع على الاتصال العادي لحد ما يرجع."
             }
         }
     }
@@ -68,13 +68,13 @@ object PhoneVpn {
      * Sends one small web request through the local SOCKS port and waits for any answer, so a dead or misconfigured
      * server is found before this device is put on the VPN. Returns an empty string when it works, else the reason.
      */
-    fun serverCheck(port: Int): String {
-        val a = serverCheckOne(port, byteArrayOf(5, 1, 0, 1, 1, 1, 1, 1, 0, 80), "1.1.1.1")
+    fun serverCheck(port: Int, readMs: Int = 12_000): String {
+        val a = serverCheckOne(port, byteArrayOf(5, 1, 0, 1, 1, 1, 1, 1, 0, 80), "1.1.1.1", readMs.coerceAtMost(3000), readMs)
         if (a.isEmpty()) return ""
         // Some servers block one address; a second, different target avoids a false alarm.
         val host = "connectivitycheck.gstatic.com".toByteArray()
         val req = byteArrayOf(5, 1, 0, 3, host.size.toByte()) + host + byteArrayOf(0, 80)
-        val b = serverCheckOne(port, req, "connectivitycheck.gstatic.com")
+        val b = serverCheckOne(port, req, "connectivitycheck.gstatic.com", readMs.coerceAtMost(3000), readMs)
         return if (b.isEmpty()) "" else a
     }
 
@@ -238,7 +238,7 @@ class PhoneVpnService : VpnService() {
                 app.getSharedPreferences("routify_xray", MODE_PRIVATE).getBoolean("force_allowlist", false))
         } catch (e: Throwable) {
             XrayController.appendLog("Phone VPN failed: ${e.javaClass.simpleName} ${e.message}")
-            PhoneVpn.setStatus("This device is not on the VPN (${e.javaClass.simpleName}). Sharing still works.")
+            PhoneVpn.setStatus("الموبايل مش على النفق (${e.javaClass.simpleName}).")
             stopTunnel()
             stopSelf()
         }
@@ -293,7 +293,7 @@ class PhoneVpnService : VpnService() {
               log-level: warn
         """.trimIndent() + "\n")
         check(TProxyService.TProxyStartService(cfg.absolutePath, fd.fd)) { "tunnel did not start" }
-        PhoneVpn.setStatus("This device is on the VPN too")
+        PhoneVpn.setStatus("الموبايل بقى على النفق")
         XrayController.appendLog("Phone VPN on (SOCKS port $port)")
         // Say in the log whether this device's apps really send and receive through the tunnel (no addresses or ids are written).
         Thread {
@@ -324,7 +324,7 @@ class PhoneVpnService : VpnService() {
     }
 
     override fun onRevoke() {
-        PhoneVpn.setStatus("This device left the VPN (another VPN app took over). Sharing still works.")
+        PhoneVpn.setStatus("تطبيق VPN تاني خد مكان Vpnify، فالموبايل خرج من النفق.")
         stopTunnel()
         super.onRevoke()
     }

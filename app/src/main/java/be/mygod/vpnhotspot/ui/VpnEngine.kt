@@ -48,6 +48,8 @@ object VpnEngine {
     @Volatile private var backoffMs = 2_000L
     /** Only one connect attempt may be in flight, whatever asks for it. */
     private val attempt = java.util.concurrent.atomic.AtomicBoolean(false)
+    /** Counts Disconnects: an attempt that started before one gives up instead of finishing behind the user's back. */
+    private val epoch = java.util.concurrent.atomic.AtomicInteger(0)
     @Volatile private var attemptSkipped = false
     @Volatile private var failedTries = 0
     private const val MAX_TRIES = 5
@@ -60,40 +62,59 @@ object VpnEngine {
             return false
         }
         attemptSkipped = false
+        val mine = epoch.get()
+        fun stale() = epoch.get() != mine
         _busy.value = true
         try {
-            _status.value = "Connecting..."
+            _status.value = "بيجهّز الاتصال…"
             // Same pre-check Routify does before connecting: a server whose TLS name is wrong gets its certificate
-            // pinned first, and the saved link is updated the same way.
+            // pinned first, and the saved link is updated the same way. Every step it takes is shown on screen.
             val fixed = try {
-                XrayController.autoFix(server).also { if (it != server) XrayController.saveLinks(
-                    XrayController.savedLinks().map { l -> if (l == server.toLink()) it.toLink() else l }) }
+                XrayController.autoFix(server) { step -> if (!stale()) _status.value = step }.also { fixedServer ->
+                    if (fixedServer != server) XrayController.saveLinks(
+                        XrayController.savedLinks().map { l -> if (l == server.toLink()) fixedServer.toLink() else l })
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
                 XrayController.appendLog("Pre-check: ${e.javaClass.simpleName}")
                 server
             }
+            if (stale()) { XrayController.appendLog("Connect: cancelled during the server check"); return false }
+            _status.value = "بيشغّل محرك الاتصال…"
             val p = XrayController.startPhoneEngine(fixed)
             if (p == null) {
-                val why = XrayController.logExcerpt("phone.log").take(160).ifBlank { "no engine log" }
-                _status.value = "The engine did not start: $why"
+                XrayController.appendLog("Phone engine did not start: ${XrayController.logExcerpt("phone.log")}")
+                _status.value = "محرك الاتصال ماشتغلش. اقفل التطبيق وافتحه تاني وجرّب."
                 return false
             }
+            if (stale()) { XrayController.stopPhoneEngine(); return false }
+            _status.value = "بيختبر السيرفر…"
             val bad = withContext(Dispatchers.IO) { PhoneVpn.serverCheck(p) }
             if (bad.isNotEmpty()) {
                 XrayController.stopPhoneEngine()
                 XrayController.appendLog("Not connected: $bad. ${XrayController.logExcerpt("phone.log")}")
-                _status.value = "The server did not answer: $bad"
+                _status.value = "السيرفر مردّش: ${Messages.reason(bad)}"
                 return false
             }
+            if (stale()) { XrayController.stopPhoneEngine(); return false }
             port = p
             PhoneVpn.setStatus("")
+            _status.value = "بيوصّل الموبايل بالنفق…"
             PhoneVpn.begin(p, false)
-            // The VPN interface is created by the service; give it a moment, then believe only what it says.
-            kotlinx.coroutines.delay(1500)
-            if (PhoneVpnService.instance?.isUp() != true) {
-                _status.value = PhoneVpn.status.value.ifBlank { "Android did not bring the VPN up." }
+            // The service creates the interface. Give it up to six seconds, then believe only what it says.
+            var up = false
+            for (i in 0 until 12) {
+                if (PhoneVpnService.instance?.isUp() == true) { up = true; break }
+                delay(500)
+            }
+            if (!up) {
+                _status.value = PhoneVpn.status.value.ifBlank { "أندرويد مافتحش النفق. جرّب تاني." }
+                try { XrayController.stopPhoneEngine() } catch (_: Throwable) { }
+                return false
+            }
+            if (stale()) {
+                try { PhoneVpn.stop() } catch (_: Throwable) { }
                 try { XrayController.stopPhoneEngine() } catch (_: Throwable) { }
                 return false
             }
@@ -104,7 +125,7 @@ object VpnEngine {
             failedTries = 0
             backoffMs = 2_000L
             _connected.value = true
-            _status.value = "Connected"
+            _status.value = "متصل"
             startWatcher(p)
             startSupervisor()
             return true
@@ -112,7 +133,7 @@ object VpnEngine {
             throw e
         } catch (e: Throwable) {
             XrayController.appendLog("Connect failed: ${e.javaClass.simpleName} ${e.message}")
-            _status.value = "Connect failed: ${e.message?.take(120) ?: e.javaClass.simpleName}"
+            _status.value = "الاتصال فشل. جرّب تاني."
             return false
         } finally {
             _busy.value = false
@@ -121,6 +142,8 @@ object VpnEngine {
     }
 
     suspend fun disconnect() {
+        // Anything already in flight belongs to before this tap: it must not bring the VPN back.
+        epoch.incrementAndGet()
         _busy.value = true
         try {
             _connected.value = false
@@ -156,7 +179,7 @@ object VpnEngine {
                     failedTries++
                     if (failedTries >= MAX_TRIES) {
                         _connected.value = false
-                        _status.value = "Cannot reach the server. Check the server or the network, then tap Connect."
+                        _status.value = "السيرفر مش بيرد. اتأكد من السيرفر أو الشبكة، وبعدين اضغط الزرار."
                         try { XrayController.stopPhoneEngine() } catch (_: Throwable) { }
                         failedTries = 0
                         backoffMs = 2_000
@@ -228,7 +251,7 @@ object VpnEngine {
                         // One missed poll can be a hiccup. Two in a row is a real drop.
                         misses++
                         if (misses >= 2) {
-                            _status.value = "Reconnecting..."
+                            _status.value = "بيعيد الاتصال…"
                             tick = 0
                             last = totalMoved()
                         }
