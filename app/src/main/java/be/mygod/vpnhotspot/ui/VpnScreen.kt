@@ -194,15 +194,17 @@ fun VpnScreen() {
     // Measurement only: sample the phone's traffic while the VPN is up, so a leak outside the tunnel shows up.
     LaunchedEffect(connected) {
         try {
-            if (connected) {
-                TrafficWatch.start(context)
-                be.mygod.vpnhotspot.util.Diagnostics.start(context)
-            } else {
-                TrafficWatch.stop()
-                be.mygod.vpnhotspot.util.Diagnostics.stop()
-            }
+            if (connected) TrafficWatch.start(context) else TrafficWatch.stop()
         } catch (e: Throwable) {
             XrayController.appendLog("Traffic sample: ${e.javaClass.simpleName}")
+        }
+    }
+    // The probes start as soon as the app is open: a connection that never comes up still leaves a record behind.
+    LaunchedEffect(Unit) {
+        try {
+            be.mygod.vpnhotspot.util.Diagnostics.start(context)
+        } catch (e: Throwable) {
+            XrayController.appendLog("Diagnostics: ${e.javaClass.simpleName}")
         }
     }
     LaunchedEffect(Unit) {

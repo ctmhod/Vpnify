@@ -514,6 +514,41 @@ object XrayController {
         File(dir, "phone.log").takeIf { it.exists() }?.readLines()?.takeLast(lines)?.joinToString("\n") ?: ""
     } catch (_: Throwable) { "" }
 
+    /** One engine log as a report section that says why it is empty instead of leaving a blank space. */
+    fun logSection(name: String, lines: Int): String {
+        return try {
+            val f = File(dir, name)
+            when {
+                !f.exists() -> name + ": missing, the engine never wrote it"
+                f.length() == 0L -> name + ": 0 bytes, the engine started but wrote nothing"
+                else -> f.readLines().takeLast(lines).joinToString("\n")
+            }
+        } catch (e: Throwable) {
+            name + ": unreadable (" + e.javaClass.simpleName + ")"
+        }
+    }
+
+    /** What the last connection trial said, or an empty string when Connect has not run one. */
+    fun lastTrialInfo(): String = lastInfo
+
+    /** Whether this server's certificate is pinned, and whether strict checking is on. */
+    fun pinState(): String {
+        return try {
+            val s = parsedServer(selected) ?: return "no server selected"
+            val tlsName = s.sni.ifEmpty { s.wsHost.ifEmpty { s.host } }
+            val saved = prefs.getString("pin:" + s.host + ":" + s.port + ":" + tlsName, null)
+            when {
+                s.security != "tls" -> "not needed (" + s.security + ")"
+                s.pin.isNotEmpty() -> "in the link"
+                saved != null -> "saved earlier (" + saved.take(12) + "...)"
+                s.insecure || allowInsecure -> "none yet, and strict checking is off"
+                else -> "none, and strict checking is on"
+            }
+        } catch (e: Throwable) {
+            "unknown (" + e.javaClass.simpleName + ")"
+        }
+    }
+
     /** An engine log that grows without end slows the phone down, so it is cut back when it gets large. */
     private fun trimLog(name: String, maxBytes: Long = 1_500_000L) {
         try {
@@ -549,7 +584,13 @@ object XrayController {
                 pb.environment()["XRAY_LOCATION_ASSET"] = dir.absolutePath
                 phoneProc = pb.start()
                 Thread.sleep(1200)
-                if (phoneProc?.isAlive == true) PHONE_PORT else null
+                if (phoneProc?.isAlive == true) {
+                    appendLog("Phone engine: started on port $PHONE_PORT, writing phone.log")
+                    PHONE_PORT
+                } else {
+                    appendLog("Phone engine: did not start, see phone.log")
+                    null
+                }
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -712,7 +753,7 @@ object XrayController {
                 appendLog("Could not read the server certificate now (${e.javaClass.simpleName}, slow line?). Using the certificate pinned earlier for this server.")
                 s.copy(pin = cached)
             } else {
-                appendLog("Could not read the server certificate to pin it: ${e.javaClass.simpleName}")
+                appendLog("Pinning failed, continuing without a pin (strict TLS stays on): ${e.javaClass.simpleName} while reading the certificate from ${s.host}:${s.port} with sni=$tlsName")
                 s
             }
         }
