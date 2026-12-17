@@ -1,0 +1,31 @@
+Vpnify
+Copyright 2026 Mahmoud Ahmed
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Vpnify shares its VPN engine, its link parser and its tunnel code with Routify
+  https://github.com/ctmhod/Routify
+  Licensed under the Apache License, Version 2.0.
+  That code in turn is based on VPN Hotspot version 3.0.8
+    Copyright 2018 Mygod
+    https://github.com/Mygod/VPNHotspot
+    Licensed under the Apache License, Version 2.0.
+
+Vpnify uses Xray-core for VLESS/VMess connections
+  https://github.com/XTLS/Xray-core
+  Licensed under the Mozilla Public License 2.0.
+  Any modified Xray-core source files must be published under the MPL 2.0.
+
+hev-socks5-tunnel (MIT license), https://github.com/heiher/hev-socks5-tunnel : the tun-to-socks bridge. Built from its public source in the GitHub build.
+
+ZXing ("Zebra Crossing"), https://github.com/zxing/zxing : QR codes (com.google.zxing:core). Licensed under the Apache License, Version 2.0.
+
+Timber, https://github.com/JakeWharton/timber : logging. Licensed under the Apache License, Version 2.0.
+
+AndroidX, Jetpack Compose and the AndroidX test libraries
+  https://developer.android.com/jetpack/androidx
+  Licensed under the Apache License, Version 2.0.
+
+Kotlin, kotlinx.coroutines
+  https://kotlinlang.org
+  Licensed under the Apache License, Version 2.0.
