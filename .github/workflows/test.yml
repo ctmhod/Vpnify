@@ -16,6 +16,11 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+      - uses: android-actions/setup-android@v3
+        with:
+          # Same reason as in the release workflow: the action's default list asks for a package that is gone.
+          packages: 'platform-tools'
+      - uses: gradle/actions/setup-gradle@v4
       - name: Install Android SDK packages
         run: sdkmanager "platforms;android-37.0" "build-tools;37.0.0"
       - name: Run the tests
