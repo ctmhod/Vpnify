@@ -21,10 +21,13 @@ PY
 }
 tap() { local c; c="$(dump; find_center "$1" "$2")"; if [ -n "$c" ]; then adb shell input tap $c; echo "tapped $1='$2' at $c"; return 0; fi; echo "not found $1='$2'"; return 1; }
 prefs() { # $1 = link
+  # The link goes into an XML string, so its own & and " have to be escaped first.
+  local esc
+  esc="$(printf '%s' "$1" | sed -e 's/&/\&amp;/g' -e 's/"/\&quot;/g')"
   cat > /tmp/prefs.xml <<XML
 <?xml version='1.0' encoding='utf-8' standalone='yes' ?>
 <map>
-    <string name="links">[&quot;$1&quot;]</string>
+    <string name="links">[&quot;$esc&quot;]</string>
     <int name="selected" value="0" />
 </map>
 XML
