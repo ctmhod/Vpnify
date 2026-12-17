@@ -1,0 +1,32 @@
+name: Test
+
+# Runs the JVM/Robolectric tests, and keeps the picture of the first screen they draw as an artifact, so the launch
+# path can be checked without a phone. Separate from the release, so a test never blocks a build.
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Install Android SDK packages
+        run: sdkmanager "platforms;android-37.0" "build-tools;37.0.0"
+      - name: Run the tests
+        run: ./gradlew :app:testReleaseUnitTest --no-daemon -Dorg.gradle.jvmargs="-Xmx4g"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: first-screen
+          path: app/build/outputs/screens
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: test-reports
+          path: app/build/reports/tests

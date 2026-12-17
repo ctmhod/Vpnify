@@ -165,7 +165,11 @@ fun VpnScreen() {
         if (!vpnGranted) {
             val ask = try { PhoneVpn.consentIntent(context) } catch (_: Throwable) { null }
             if (ask != null) {
-                vpnLauncher.launch(ask)
+                try { vpnLauncher.launch(ask) } catch (e: Throwable) {
+                    XrayController.appendLog("VPN consent: ${e.javaClass.simpleName}")
+                    VpnEngine.setStatus("مقدرتش أفتح شاشة إذن الـ VPN. جرّب تاني.")
+                    permFlow = false
+                }
                 return@LaunchedEffect
             }
             vpnGranted = true
@@ -193,11 +197,21 @@ fun VpnScreen() {
     }
 
     // Measurement only: sample the phone's traffic while the VPN is up, so a leak outside the tunnel shows up.
-    LaunchedEffect(connected) { if (connected) TrafficWatch.start(context) else TrafficWatch.stop() }
+    LaunchedEffect(connected) {
+        try { if (connected) TrafficWatch.start(context) else TrafficWatch.stop() } catch (e: Throwable) {
+            XrayController.appendLog("Traffic sample: ${e.javaClass.simpleName}")
+        }
+    }
     LaunchedEffect(Unit) {
-        if (AppSettings.autoConnect && !VpnEngine.connected.value) {
-            val s = XrayController.savedServers().getOrNull(XrayController.selected)
-            if (s != null) startConnect(s)
+        // Opening the app must never fail because of this: a broken saved link or a refused intent only means no
+        // automatic connect, and the reason goes to the log.
+        try {
+            if (AppSettings.autoConnect && !VpnEngine.connected.value) {
+                val s = XrayController.savedServers().getOrNull(XrayController.selected)
+                if (s != null) startConnect(s)
+            }
+        } catch (e: Throwable) {
+            XrayController.appendLog("Auto connect: ${e.javaClass.simpleName} ${e.message}")
         }
     }
 

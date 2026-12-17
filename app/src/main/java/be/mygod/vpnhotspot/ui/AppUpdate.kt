@@ -379,7 +379,10 @@ fun AppUpdateHost() {
     val context = LocalContext.current
     val s by AppUpdate.state.collectAsState()
     val owner = LocalLifecycleOwner.current
-    LaunchedEffect(Unit) { AppUpdateHelper.cleanupInstalled(context.applicationContext) }
+    LaunchedEffect(Unit) {
+        // Housekeeping only: it must never be the reason the app fails to open.
+        try { AppUpdateHelper.cleanupInstalled(context.applicationContext) } catch (e: Exception) { }
+    }
     androidx.compose.runtime.DisposableEffect(owner) {
         val obs = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) AppUpdate.onResume(context)
