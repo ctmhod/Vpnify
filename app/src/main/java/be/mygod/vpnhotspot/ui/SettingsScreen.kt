@@ -120,12 +120,6 @@ fun SettingsScreen(onBack: () -> Unit) {
             } catch (_: Throwable) { }
         })
         ListRow(Glyph.Shield, "Privacy policy", "What Vpnify does with your data", onClick = { privacyOpen = true })
-        // One tap: everything about a connection problem, ready to paste.
-        ListRow(Glyph.Info, "Copy log", logNote.ifBlank { "The tunnel's own log, for a connection problem" }, onClick = {
-            val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-            cm.setPrimaryClip(android.content.ClipData.newPlainText("Vpnify log", be.mygod.vpnhotspot.util.Diagnostics.report(context)))
-            logNote = "Copied"
-        })
         // Same rule as his other apps: the error log row exists only when Android Developer options are on.
         val developerOptionsOn = try {
             android.provider.Settings.Global.getInt(context.contentResolver,
