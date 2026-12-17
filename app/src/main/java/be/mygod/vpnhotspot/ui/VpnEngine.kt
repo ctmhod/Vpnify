@@ -87,7 +87,6 @@ object VpnEngine {
             val p = XrayController.startPhoneEngine(fixed)
             if (p == null) {
                 XrayController.appendLog("Phone engine did not start: ${XrayController.logExcerpt("phone.log")}")
-                XrayController.forgetMeasurement(fixed)
                 _status.value = "The connection engine did not start. Close the app, open it again and try once more."
                 return false
             }
@@ -97,8 +96,6 @@ object VpnEngine {
             if (bad.isNotEmpty()) {
                 XrayController.stopPhoneEngine()
                 XrayController.appendLog("Not connected: $bad. ${XrayController.logExcerpt("phone.log")}")
-                // The measurement that was stored is no longer worth trusting: the next connect measures again.
-                XrayController.forgetMeasurement(fixed)
                 _status.value = "The server did not answer: ${Messages.reason(bad)}"
                 return false
             }
@@ -133,7 +130,8 @@ object VpnEngine {
             _status.value = "Connected"
             startWatcher(p)
             startSupervisor()
-            startBackgroundMeasure(fixed)
+            // The one and only automatic settling, and only for a server that has never been settled before.
+            if (!XrayController.isTuned(fixed)) startBackgroundMeasure(fixed)
             return true
         } catch (e: CancellationException) {
             throw e
@@ -230,16 +228,20 @@ object VpnEngine {
     }
 
     /**
-     * Measures the other settings beside the live tunnel and keeps the fastest one, without a screen and without
-     * asking. The tunnel is only rebuilt when a setting is clearly faster (one and a half times), and the result is
-     * remembered for six hours per server, so the same measurement is not repeated in a loop.
+     * Measures the other settings beside the live tunnel once, and keeps the fastest one, without a screen and without
+     * asking. The tunnel is only rebuilt when a setting is clearly faster (one and a half times). The server is then
+     * marked as settled for good: it is never measured or changed again, whatever happens later, and whatever the
+     * person then types into it by hand stays his.
      */
     private fun startBackgroundMeasure(server: XrayServer) {
         if (measuring) return
         measuring = true
         scope.launch {
             try {
-                val found = XrayController.measureInBackground(server) ?: return@launch
+                val found = XrayController.measureInBackground(server)
+                // Whatever the outcome, this server is settled now: one measurement in its life, never a loop.
+                XrayController.markTuned(server)
+                if (found == null) return@launch
                 if (found.server.toLink() == server.toLink()) {
                     XrayController.appendLog("Background check: the saved setting is the fastest (${found.kbps} kbps)")
                     return@launch

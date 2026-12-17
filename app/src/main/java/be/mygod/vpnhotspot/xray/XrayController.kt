@@ -438,31 +438,31 @@ object XrayController {
     /** What the background measurement found: the fastest setting that carried data, and how the saved one did. */
     class Measurement(val label: String, val server: XrayServer, val kbps: Long, val savedKbps: Long)
 
-    private fun measuredKey(server: XrayServer) = "measured:" + Integer.toHexString(server.toLink().hashCode())
+    /**
+     * What makes a server itself, apart from its settings: its address, its port and its id. Settings are not part of
+     * it, so editing them by hand never makes the app think it is looking at a new server.
+     */
+    internal fun serverIdentity(server: XrayServer): String = "${server.host}:${server.port}:${server.id}"
 
-    private fun measuredRecently(server: XrayServer) = try {
-        System.currentTimeMillis() - prefs.getLong(measuredKey(server), 0L) < AUTOFIX_TRUST_MS
-    } catch (_: Throwable) { false }
+    private fun tunedKey(server: XrayServer) = "tuned:" + Integer.toHexString(serverIdentity(server).hashCode())
 
-    private fun markMeasured(server: XrayServer) = try {
-        prefs.edit().putLong(measuredKey(server), System.currentTimeMillis()).apply()
-    } catch (_: Throwable) { }
+    /** True once this server has been measured and settled. Each server carries its own answer; there is no global one. */
+    fun isTuned(server: XrayServer): Boolean = try { prefs.getBoolean(tunedKey(server), false) } catch (_: Throwable) { false }
 
-    /** A server that has just failed is measured again on the next connect, instead of trusting an old result. */
-    fun forgetMeasurement(server: XrayServer) = try {
-        prefs.edit().remove(measuredKey(server)).apply()
+    fun markTuned(server: XrayServer) = try {
+        prefs.edit().putBoolean(tunedKey(server), true).apply()
     } catch (_: Throwable) { }
 
     /**
      * Measures every candidate while the tunnel is already up, on its own temporary engine, so the connection in use
      * is never touched. Each trial sends one small request and one 30 KB download: the whole run is a few hundred
-     * kilobytes, once per server per [AUTOFIX_TRUST_MS]. Returns the fastest setting that carried data, or null when
-     * there was nothing to measure.
+     * kilobytes, and it happens once for a server and never again. Returns the fastest setting that carried data, or
+     * null when there was nothing to measure.
      */
     suspend fun measureInBackground(server: XrayServer, onStep: (String) -> Unit = {}): Measurement? = withContext(Dispatchers.IO) {
         try {
-            if (measuredRecently(server)) {
-                appendLog("Background check: measured recently, nothing to do")
+            if (isTuned(server)) {
+                appendLog("Background check: this server is settled already, nothing to do")
                 return@withContext null
             }
             val lib = prepareBinary() ?: return@withContext null
@@ -483,9 +483,7 @@ object XrayController {
                 }
                 appendLog("Background check: ${pair.first} " + (if (bad.isEmpty()) "$lastKbps kbps" else "no data back"))
             }
-            markMeasured(server)
             val winner = best ?: return@withContext null
-            markMeasured(winner)
             Measurement(bestLabel, winner, bestKbps, savedKbps)
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
