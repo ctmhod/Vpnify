@@ -150,11 +150,11 @@ fun VpnScreen() {
             permTick++
         } else {
             permFlow = false
-            VpnEngine.setStatus("لازم إذن الـ VPN عشان Vpnify يتصل.")
+            VpnEngine.setStatus("Android needs the VPN permission before Vpnify can connect.")
         }
     }
     val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) screen = Screen.Scan else VpnEngine.setStatus("لازم إذن الكاميرا عشان تمسح الكود.")
+        if (granted) screen = Screen.Scan else VpnEngine.setStatus("Camera permission is needed to scan a code.")
     }
 
     LaunchedEffect(permFlow, permTick) {
@@ -167,7 +167,7 @@ fun VpnScreen() {
             if (ask != null) {
                 try { vpnLauncher.launch(ask) } catch (e: Throwable) {
                     XrayController.appendLog("VPN consent: ${e.javaClass.simpleName}")
-                    VpnEngine.setStatus("مقدرتش أفتح شاشة إذن الـ VPN. جرّب تاني.")
+                    VpnEngine.setStatus("Could not open the VPN permission screen. Try again.")
                     permFlow = false
                 }
                 return@LaunchedEffect
@@ -232,8 +232,8 @@ fun VpnScreen() {
     Box(Modifier.fillMaxSize().background(Background)) {
         MainScreen(
             brand = "Vpnify",
-            serverName = current?.name ?: "مفيش سيرفر لسه",
-            serverHint = if (current == null) "اضغط تضيف سيرفرك" else "اضغط تختار سيرفر تاني",
+            serverName = current?.name ?: "No server yet",
+            serverHint = if (current == null) "Tap to add your server" else "Tap to choose another server",
             connected = connected,
             busy = busy,
             status = engineStatus,
@@ -299,8 +299,8 @@ fun VpnScreen() {
                     Spacer(Modifier.height(12.dp))
                     HairLine()
                     Spacer(Modifier.height(4.dp))
-                    if (current != null) ListRow(Glyph.Bolt, "اختبار الاتصال",
-                        "بيجرّب السيرفر ويقولك المشكلة فين", onClick = { testOpen = true })
+                    if (current != null) ListRow(Glyph.Bolt, "Test connection",
+                        "Tries the server and says where the problem is", onClick = { testOpen = true })
                     ListRow(Glyph.Qr, "Add a server", "Scan a code or paste a link", onClick = { screen = Screen.Add })
                     // Only when there is a server to share; with none, "Add a server" is the only row.
                     if (current != null) ListRow(Glyph.Link, "Share this server", "QR code, share sheet or copy the link",
@@ -393,7 +393,7 @@ fun VpnScreen() {
             },
             confirmButton = {
                 TextButton(onClick = {
-                    if (XrayServer.parse(pasteText) == null) pasteError = "ده مش لينك vless:// أو vmess:// صح"
+                    if (XrayServer.parse(pasteText) == null) pasteError = "That is not a valid vless:// or vmess:// link"
                     else { addLink(pasteText); pasteOpen = false; screen = Screen.Main }
                 }) { Text("Add", color = Blue, fontWeight = FontWeight.Bold) }
             },
@@ -450,18 +450,18 @@ private fun MainScreen(
             verticalArrangement = Arrangement.Center,
         ) {
             Text(
-                if (connected) "متصل" else if (busy) "بيتصل…" else "مش متصل",
+                if (connected) "Connected" else if (busy) "Connecting..." else "Not connected",
                 fontSize = 34.sp, fontWeight = FontWeight.Bold, color = Ink,
             )
             Spacer(Modifier.height(8.dp))
             Text(
                 when {
                     // While connecting, this line is the real step the app is on, never a placeholder.
-                    busy -> status.ifBlank { "لحظة…" }
-                    connected && status.isNotBlank() && status != "متصل" -> status
-                    connected -> "اتصالك بقى خاص"
+                    busy -> status.ifBlank { "Just a moment" }
+                    connected && status.isNotBlank() && status != "Connected" -> status
+                    connected -> "Your connection is private"
                     status.isNotBlank() -> status
-                    else -> "اضغط الزرار عشان يتصل"
+                    else -> "Tap the button to connect"
                 },
                 fontSize = 16.sp, color = Muted, lineHeight = 22.sp,
             )
@@ -473,10 +473,10 @@ private fun MainScreen(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Tint)
                         .padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp),
                 ) {
-                    Text("الاتصال شغال بإعداد مختلف — تحب تحفظه؟", fontSize = 14.sp, color = Ink, lineHeight = 20.sp)
+                    Text("Connected with a different setting. Keep it?", fontSize = 14.sp, color = Ink, lineHeight = 20.sp)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        TextButton(onClick = onDropFix) { Text("لا", color = Muted) }
-                        TextButton(onClick = onSaveFix) { Text("احفظ", color = Blue, fontWeight = FontWeight.Bold) }
+                        TextButton(onClick = onDropFix) { Text("No", color = Muted) }
+                        TextButton(onClick = onSaveFix) { Text("Keep", color = Blue, fontWeight = FontWeight.Bold) }
                     }
                 }
             }
@@ -502,11 +502,11 @@ private fun MainScreen(
             if (pinging) {
                 CircularProgressIndicator(Modifier.size(14.dp), color = Faint, strokeWidth = 2.dp)
                 Spacer(Modifier.width(8.dp))
-                Text("بيقيس…", fontSize = 13.sp, color = Faint)
+                Text("Measuring...", fontSize = 13.sp, color = Faint)
             } else {
                 LineIcon(Glyph.Bolt, Faint, 15.dp, 1.5.dp)
                 Spacer(Modifier.width(7.dp))
-                Text(pingText.ifBlank { "قياس البينج" }, fontSize = 13.sp, color = Faint)
+                Text(pingText.ifBlank { "Test ping" }, fontSize = 13.sp, color = Faint)
             }
         }
         }
@@ -637,7 +637,7 @@ private fun ShareScreen(server: XrayServer, onBack: () -> Unit, onEdit: () -> Un
 }
 
 /**
- * The deep test behind "اختبار الاتصال": every setting is tried with a real request, and each line is shown the moment
+ * The deep test behind "Test connection": every setting is tried with a real request, and each line is shown the moment
  * it is known. Nothing is saved until the person taps the setting that worked, so a test never changes his server.
  */
 @Composable
@@ -654,7 +654,7 @@ private fun TestSheet(server: XrayServer, onClose: () -> Unit, onApply: (XraySer
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Throwable) {
-            lines.add("الاختبار وقف: ${e.javaClass.simpleName}")
+            lines.add("The test stopped: ${e.javaClass.simpleName}")
             emptyList()
         }
         val pass = out.filter { it.ok }
@@ -671,12 +671,12 @@ private fun TestSheet(server: XrayServer, onClose: () -> Unit, onApply: (XraySer
     ) {
         androidx.compose.material3.Surface(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().background(Background).statusBarsPadding().navigationBarsPadding()) {
-                ScreenBar(title = "اختبار الاتصال", subtitle = server.name, onBack = onClose)
+                ScreenBar(title = "Test connection", subtitle = server.name, onBack = onClose)
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
                     lines.forEach { line ->
-                        val ok = line.startsWith("  شغال")
-                        val bad = line.startsWith("  فشل")
-                        val result = line.startsWith("النتيجة")
+                        val ok = line.startsWith("  WORKS")
+                        val bad = line.startsWith("  FAILS")
+                        val result = line.startsWith("Result")
                         Text(
                             line,
                             fontSize = 13.sp,
@@ -695,7 +695,7 @@ private fun TestSheet(server: XrayServer, onClose: () -> Unit, onApply: (XraySer
                         Row(Modifier.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                             CircularProgressIndicator(Modifier.size(14.dp), color = Blue, strokeWidth = 2.dp)
                             Spacer(Modifier.width(8.dp))
-                            Text("بيجرّب… ده ممكن ياخد دقيقة", fontSize = 13.sp, color = Faint)
+                            Text("Trying... this can take a minute", fontSize = 13.sp, color = Faint)
                         }
                     }
                     Spacer(Modifier.height(16.dp))
@@ -705,8 +705,8 @@ private fun TestSheet(server: XrayServer, onClose: () -> Unit, onApply: (XraySer
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     val pick = best
-                    if (pick != null) PrimaryButton("استخدم \"$bestLabel\"") { onApply(pick) }
-                    GhostButton(if (running) "وقف" else "تمام", onClick = onClose)
+                    if (pick != null) PrimaryButton("Use \"$bestLabel\"") { onApply(pick) }
+                    GhostButton(if (running) "Stop" else "Done", onClick = onClose)
                 }
             }
         }

@@ -187,10 +187,10 @@ object XrayController {
             io.getOutputStream().write(("GET $path HTTP/1.1\r\nHost: ${s.wsHost.ifEmpty { name }}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n" +
                 "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n").toByteArray())
             io.getOutputStream().flush()
-            val line = io.getInputStream().bufferedReader().readLine() ?: "مفيش رد"
+            val line = io.getInputStream().bufferedReader().readLine() ?: "no answer"
             io.close()
-            "مسار WebSocket \"$path\": السيرفر رد \"${line.take(60)}\" (101 معناها إن المسار صح)."
-        } catch (e: Throwable) { "فحص مسار WebSocket فشل: ${e.javaClass.simpleName}" }
+            "WebSocket check on path \"$path\": server answered \"${line.take(60)}\" (101 means the path is right)."
+        } catch (e: Throwable) { "WebSocket check failed: ${e.javaClass.simpleName}" }
     }
 
     private var phoneProc: java.lang.Process? = null
@@ -300,9 +300,9 @@ object XrayController {
                 val total = if (n >= 5 && buf[0].toInt() == 0x16) ((buf[3].toInt() and 255) shl 8 or (buf[4].toInt() and 255)) + 5 else n
                 val name = local.sni
                 val seen = name.isNotEmpty() && String(buf, 0, n, Charsets.ISO_8859_1).contains(name)
-                return "أول رسالة TLS حجمها $total بايت، " + (if (total <= 1300) "بتدخل في باكت واحد" else "أكبر من باكت واحد فبتتقسم") + (if (seen) "، والاسم $name ظاهر" else "") + "، و ALPN: " + helloAlpn(buf, n)
+                return "first TLS message $total bytes, " + (if (total <= 1300) "fits in one packet" else "does NOT fit in one packet (split in two or more)") + (if (seen) ", name $name visible" else "") + ", ALPN offered: " + helloAlpn(buf, n)
             }
-        } catch (e: Throwable) { return "مقدرتش أقيسها (${e.javaClass.simpleName})" }
+        } catch (e: Throwable) { return "could not measure (${e.javaClass.simpleName})" }
         finally { try { proc.destroyForcibly() } catch (_: Throwable) { }; try { ss.close() } catch (_: Throwable) { }; File(dir, "hello.json").delete() }
     }
 
@@ -313,62 +313,62 @@ object XrayController {
     suspend fun connectionTest(base: XrayServer, onLine: (String) -> Unit): List<TestResult> = withContext(Dispatchers.IO) {
         val out = mutableListOf<TestResult>()
         val lib = prepareBinary()
-        if (lib == null) { onLine("محرك الاتصال مش موجود في النسخة دي"); return@withContext out }
+        if (lib == null) { onLine("Xray engine missing from this build"); return@withContext out }
         fun say(t: String) { val r = be.mygod.vpnhotspot.util.AppLog.redact(t); appendLog("Test: $r"); onLine(r) }
-        say("السيرفر: ${base.describe()}")
+        say("Server: ${base.describe()}")
         val r0 = try { resolve(base) } catch (_: Throwable) { base }
-        say("اسم السيرفر بيتحلّ لـ ${r0.host}" + (if (r0.hostName.isNotEmpty()) " (الاسم الأصلي ${r0.hostName})" else ""))
+        say("Server name resolves to ${r0.host}" + (if (r0.hostName.isNotEmpty()) " (from ${r0.hostName})" else ""))
         val t0 = System.currentTimeMillis()
         try {
             java.net.Socket().use { it.connect(java.net.InetSocketAddress(r0.host, r0.port), 8000) }
-            say("بورت السيرفر بيفتح: تمام (${System.currentTimeMillis() - t0} مللي ثانية)")
-        } catch (e: Throwable) { say("بورت السيرفر مابيفتحش (${e.javaClass.simpleName}). اتأكد من العنوان والبورت والشبكة.") }
+            say("TCP connection to the server port: OK (${System.currentTimeMillis() - t0} ms)")
+        } catch (e: Throwable) { say("TCP connection to the server port: FAILED (${e.javaClass.simpleName}). Check the address, the port and the network.") }
         val ws = probeWsFor(r0)
         if (ws.isNotEmpty()) say(ws)
-        for ((nm, u) in listOf("ea.com" to "https://www.ea.com/", "موقع عادي (example.com)" to "https://example.com/",
-                "ملف كبير (speed.cloudflare.com)" to "https://speed.cloudflare.com/__down?bytes=400000")) {
+        for ((nm, u) in listOf("ea.com" to "https://www.ea.com/", "a normal site (example.com)" to "https://example.com/",
+                "a large file (speed.cloudflare.com)" to "https://speed.cloudflare.com/__down?bytes=400000")) {
             val k = PhoneVpn.directKbps(u)
-            say("من غير السيرفر: $nm " + (if (k >= 0) "$k kbps" else "مقدرتش أحمّله") + " (حجم الصفحة بيحدد سرعة الصفحات الصغيرة)")
+            say("Direct, without the server: $nm " + (if (k >= 0) "$k kbps" else "could not be loaded") + " (the page size limits the speed of small pages)")
         }
         if (base.network == "ws" && base.security == "tls") {
             for (fp in listOf("go", "chrome", "firefox", "android", "ios")) {
-                val used = if (fp == base.fingerprint.ifEmpty { "android" }) " (المستخدمة دلوقتي)" else ""
-                say("حجم أول رسالة TLS ببصمة $fp$used: " + (try { helloInfo(base.copy(fingerprint = fp), lib) } catch (e: Throwable) { "مقدرتش أقيسها" }))
+                val used = if (fp == base.fingerprint.ifEmpty { "android" }) " (used now)" else ""
+                say("Hello size, fingerprint $fp$used: " + (try { helloInfo(base.copy(fingerprint = fp), lib) } catch (e: Throwable) { "error" }))
             }
         }
         val variants = mutableListOf<Pair<String, XrayServer>>()
         variants += SAVED_LABEL to base
-        if (base.mux) variants += "من غير mux" to base.copy(mux = false)
+        if (base.mux) variants += "multiplexing off" to base.copy(mux = false)
         if (base.network == "ws" && base.security == "tls") {
             if (base.alpn != "http/1.1") variants += "ALPN = http/1.1" to base.copy(alpn = "http/1.1")
-            if (base.fingerprint != "chrome") variants += "بصمة chrome" to base.copy(fingerprint = "chrome")
-            if (base.fingerprint != "go") variants += "بصمة go (رسالة Xray العادية)" to base.copy(fingerprint = "go")
-            if (base.mux) variants += "من غير mux + بصمة chrome" to base.copy(mux = false, fingerprint = "chrome")
-            if (base.mux) variants += "من غير mux + ALPN = http/1.1" to base.copy(mux = false, alpn = "http/1.1")
-            variants += "ALPN = http/1.1 + بصمة chrome" to base.copy(alpn = "http/1.1", fingerprint = "chrome")
-            for (fp in listOf("android", "ios", "firefox", "safari", "randomized")) if (base.fingerprint.ifEmpty { "android" } != fp) variants += "بصمة $fp" to base.copy(fingerprint = fp)
+            if (base.fingerprint != "chrome") variants += "fingerprint chrome" to base.copy(fingerprint = "chrome")
+            if (base.fingerprint != "go") variants += "fingerprint go (Xray plain hello)" to base.copy(fingerprint = "go")
+            if (base.mux) variants += "multiplexing off + fingerprint chrome" to base.copy(mux = false, fingerprint = "chrome")
+            if (base.mux) variants += "multiplexing off + ALPN http/1.1" to base.copy(mux = false, alpn = "http/1.1")
+            variants += "ALPN http/1.1 + fingerprint chrome" to base.copy(alpn = "http/1.1", fingerprint = "chrome")
+            for (fp in listOf("android", "ios", "firefox", "safari", "randomized")) if (base.fingerprint.ifEmpty { "android" } != fp) variants += "fingerprint $fp" to base.copy(fingerprint = fp)
             val srvName = base.hostName.ifEmpty { base.host }
-            if (base.sni.isNotEmpty() && base.wsHost.isNotEmpty() && !base.sni.equals(base.wsHost, true)) variants += "Host = SNI (${base.sni})" to base.copy(wsHost = base.sni)
-            if (base.sni.isNotEmpty() && !base.sni.equals(srvName, true)) variants += "SNI = اسم السيرفر والـ Host زي ما هو" to base.copy(sni = srvName)
+            if (base.sni.isNotEmpty() && base.wsHost.isNotEmpty() && !base.sni.equals(base.wsHost, true)) variants += "Host header = SNI (${base.sni})" to base.copy(wsHost = base.sni)
+            if (base.sni.isNotEmpty() && !base.sni.equals(srvName, true)) variants += "SNI = server name, Host header as saved" to base.copy(sni = srvName)
         }
         // The same settings are never tried twice: with mux already off, "mux off" is the saved link again.
         val unique = mutableListOf<Pair<String, XrayServer>>()
         for (pair in variants) if (unique.none { it.second.toLink() == pair.second.toLink() }) unique += pair
         for ((label, v) in unique) {
-            say("بجرّب: $label …")
+            say("Trying: $label ...")
             lastInfo = ""
             val (bad, _) = try { trial(v, lib) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Throwable) { "error ${e.javaClass.simpleName}" to "" }
             out += TestResult(label, v, bad.isEmpty(), bad, lastKbps)
-            say(if (bad.isEmpty()) "  شغال: $lastInfo" + (if (lastKbps in 0..60) ". البيانات بتعدّي بس ببطء (${lastKbps} kbps): يا الخط متخنق يا السيرفر بطيء، مش إعداد غلط." else "")
-                else "  فشل: ${be.mygod.vpnhotspot.util.AppLog.redact(bad)}. $lastInfo")
+            say(if (bad.isEmpty()) "  WORKS: $lastInfo" + (if (lastKbps in 0..60) ". Data flows, but slowly (${lastKbps} kbps): a throttled line or a slow server, not a wrong setting." else "")
+                else "  FAILS: ${be.mygod.vpnhotspot.util.AppLog.redact(bad)}. $lastInfo")
         }
         val pass = out.filter { it.ok }
         val top = pass.maxByOrNull { it.kbps }
         say(when {
-            pass.isEmpty() -> "النتيجة: مفيش أي إعداد عدّى 30 كيلوبايت. قارن بسرعة الخط فوق: لو خط الموبايل نفسه بطيء جدًا فالخط متخنق والاختبار مش بيقدر يحكم على الإعدادات. غير كده يبقى السيرفر أو الشبكة قافلينه (آي دي غلط، عنوان محجوب، أو الباقة خلصت)."
-            out.first().ok && (top == null || top === out.first() || top.kbps <= out.first().kbps * 3 / 2) -> "النتيجة: الإعدادات المحفوظة شغالة. المشكلة في حاجة تانية (بص على السطور اللي فوق)."
-            out.first().ok -> "النتيجة: الإعدادات المحفوظة شغالة (${out.first().kbps} kbps)، بس \"${top!!.label}\" أسرع (${top.kbps} kbps). اضغط استخدم الإعداد ده."
-            else -> "النتيجة: الإعدادات المحفوظة مش شغالة، بس \"${top!!.label}\" شغال وهو الأسرع (${top.kbps} kbps). اضغط استخدم الإعداد ده."
+            pass.isEmpty() -> "Result: no setting got 30 KB through. Compare with this phone's own line speed above: if the phone's own line is also very slow, the line is throttled and this test cannot judge the settings. Otherwise the server or the network is blocking it (wrong ID, blocked address, or data package)."
+            out.first().ok && (top == null || top === out.first() || top.kbps <= out.first().kbps * 3 / 2) -> "Result: the saved settings work in this test. The problem is elsewhere (see the other lines above)."
+            out.first().ok -> "Result: the saved settings work (${out.first().kbps} kbps), but \"${top!!.label}\" is faster (${top.kbps} kbps). Tap Use this setting."
+            else -> "Result: the saved settings fail, but \"${top!!.label}\" works and is the fastest (${top.kbps} kbps). Tap Use this setting."
         })
         out
     }
@@ -385,7 +385,7 @@ object XrayController {
         try {
             if (recentlyVerified(server)) return@withContext server
             val lib = prepareBinary() ?: return@withContext server
-            _message.value = "بيفحص السيرفر…"
+            _message.value = "Checking the server..."
             val began = android.os.SystemClock.elapsedRealtime()
             val deadline = began + AUTOFIX_BUDGET_MS
             // The candidates and their order are exactly as they were, one change at a time. The only change here is
@@ -409,7 +409,7 @@ object XrayController {
                     appendLog("Auto-check: no time left after $index of $total, connecting with the saved settings")
                     break
                 }
-                onStep(if (index == 0) "بيفحص السيرفر… (1/$total)" else "بجرّب إعداد تاني… (${index + 1}/$total)")
+                onStep(if (index == 0) "Checking the server… (1/$total)" else "Trying another setting… (${index + 1}/$total)")
                 lastInfo = ""
                 val (bad, _) = try { trial(v, lib, quick = true, deadline = deadline) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Throwable) { "error ${e.javaClass.simpleName}" to "" }
                 if (bad.isEmpty()) {
@@ -430,7 +430,7 @@ object XrayController {
     /** A link that passed the check this recently is trusted, so Connect does not check it again. */
     private const val AUTOFIX_TRUST_MS = 6 * 60 * 60 * 1000L
     /** The label of the saved settings in every check, so the code can tell "it already works" from "a change fixed it". */
-    const val SAVED_LABEL = "زي ما هو محفوظ"
+    const val SAVED_LABEL = "as saved"
     /** Do not start a trial with less time than this left: it would only fail on the clock. */
     private const val MIN_TRIAL_MS = 6_000L
 

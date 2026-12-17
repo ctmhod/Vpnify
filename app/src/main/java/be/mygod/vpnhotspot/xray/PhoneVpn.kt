@@ -52,7 +52,7 @@ object PhoneVpn {
                 offForFailure = true; failCount = 0
                 XrayController.appendLog("Server stopped answering: $bad. This device uses the normal connection again.")
                 try { PhoneVpnService.instance?.shutdown() } catch (_: Throwable) { }
-                _status.value = "السيرفر مش بيرد. الموبايل رجع على الاتصال العادي لحد ما يرجع."
+                _status.value = "Server not answering. This device uses the normal connection until it answers."
             }
         }
     }
@@ -238,7 +238,7 @@ class PhoneVpnService : VpnService() {
                 app.getSharedPreferences("routify_xray", MODE_PRIVATE).getBoolean("force_allowlist", false))
         } catch (e: Throwable) {
             XrayController.appendLog("Phone VPN failed: ${e.javaClass.simpleName} ${e.message}")
-            PhoneVpn.setStatus("الموبايل مش على النفق (${e.javaClass.simpleName}).")
+            PhoneVpn.setStatus("This device is not on the VPN (${e.javaClass.simpleName}). Sharing still works.")
             stopTunnel()
             stopSelf()
         }
@@ -297,7 +297,7 @@ class PhoneVpnService : VpnService() {
               log-level: warn
         """.trimIndent() + "\n")
         check(TProxyService.TProxyStartService(cfg.absolutePath, fd.fd)) { "tunnel did not start" }
-        PhoneVpn.setStatus("الموبايل بقى على النفق")
+        PhoneVpn.setStatus("This device is on the VPN too")
         XrayController.appendLog("Phone VPN on (SOCKS port $port)")
         // Say in the log whether this device's apps really send and receive through the tunnel (no addresses or ids are written).
         Thread {
@@ -328,7 +328,7 @@ class PhoneVpnService : VpnService() {
     }
 
     override fun onRevoke() {
-        PhoneVpn.setStatus("تطبيق VPN تاني خد مكان Vpnify، فالموبايل خرج من النفق.")
+        PhoneVpn.setStatus("This device left the VPN (another VPN app took over). Sharing still works.")
         stopTunnel()
         super.onRevoke()
     }

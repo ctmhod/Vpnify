@@ -17,7 +17,7 @@ object Ping {
             val ms = (System.nanoTime() - started) / 1_000_000
             "${server.name} \u00B7 $ms ms"
         } catch (e: Throwable) {
-            "مفيش رد من ${server.name}"
+            "No answer from ${server.name}"
         }
     }
 }

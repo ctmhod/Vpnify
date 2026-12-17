@@ -92,7 +92,7 @@ object VpnEngine {
         fun stale() = epoch.get() != mine
         _busy.value = true
         try {
-            _status.value = "بيجهّز الاتصال…"
+            _status.value = "Preparing the connection…"
             // Same pre-check Routify does before connecting: a server whose TLS name is wrong gets its certificate
             // pinned first, and the saved link is updated the same way. Every step it takes is shown on screen.
             val fixed = try {
@@ -113,26 +113,26 @@ object VpnEngine {
                     _pendingFix.value = null
             }
             if (stale()) { XrayController.appendLog("Connect: cancelled during the server check"); return false }
-            _status.value = "بيشغّل محرك الاتصال…"
+            _status.value = "Starting the connection engine…"
             val p = XrayController.startPhoneEngine(fixed)
             if (p == null) {
                 XrayController.appendLog("Phone engine did not start: ${XrayController.logExcerpt("phone.log")}")
-                _status.value = "محرك الاتصال ماشتغلش. اقفل التطبيق وافتحه تاني وجرّب."
+                _status.value = "The connection engine did not start. Close the app, open it again and try once more."
                 return false
             }
             if (stale()) { XrayController.stopPhoneEngine(); return false }
-            _status.value = "بيختبر السيرفر…"
+            _status.value = "Checking the server…"
             val bad = withContext(Dispatchers.IO) { PhoneVpn.serverCheck(p) }
             if (bad.isNotEmpty()) {
                 XrayController.stopPhoneEngine()
                 XrayController.appendLog("Not connected: $bad. ${XrayController.logExcerpt("phone.log")}")
-                _status.value = "السيرفر مردّش: ${Messages.reason(bad)}"
+                _status.value = "The server did not answer: ${Messages.reason(bad)}"
                 return false
             }
             if (stale()) { XrayController.stopPhoneEngine(); return false }
             port = p
             PhoneVpn.setStatus("")
-            _status.value = "بيوصّل الموبايل بالنفق…"
+            _status.value = "Putting this device on the VPN…"
             PhoneVpn.begin(p, false)
             // The service creates the interface. Give it up to six seconds, then believe only what it says.
             var up = false
@@ -141,7 +141,7 @@ object VpnEngine {
                 delay(500)
             }
             if (!up) {
-                _status.value = PhoneVpn.status.value.ifBlank { "أندرويد مافتحش النفق. جرّب تاني." }
+                _status.value = PhoneVpn.status.value.ifBlank { "Android did not bring the VPN up. Try again." }
                 try { XrayController.stopPhoneEngine() } catch (_: Throwable) { }
                 return false
             }
@@ -157,7 +157,7 @@ object VpnEngine {
             failedTries = 0
             backoffMs = 2_000L
             _connected.value = true
-            _status.value = "متصل"
+            _status.value = "Connected"
             startWatcher(p)
             startSupervisor()
             return true
@@ -165,7 +165,7 @@ object VpnEngine {
             throw e
         } catch (e: Throwable) {
             XrayController.appendLog("Connect failed: ${e.javaClass.simpleName} ${e.message}")
-            _status.value = "الاتصال فشل. جرّب تاني."
+            _status.value = "The connection failed. Try again."
             return false
         } finally {
             _busy.value = false
@@ -212,7 +212,7 @@ object VpnEngine {
                     failedTries++
                     if (failedTries >= MAX_TRIES) {
                         _connected.value = false
-                        _status.value = "السيرفر مش بيرد. اتأكد من السيرفر أو الشبكة، وبعدين اضغط الزرار."
+                        _status.value = "Cannot reach the server. Check the server or the network, then tap Connect."
                         try { XrayController.stopPhoneEngine() } catch (_: Throwable) { }
                         failedTries = 0
                         backoffMs = 2_000
@@ -284,7 +284,7 @@ object VpnEngine {
                         // One missed poll can be a hiccup. Two in a row is a real drop.
                         misses++
                         if (misses >= 2) {
-                            _status.value = "بيعيد الاتصال…"
+                            _status.value = "Reconnecting..."
                             tick = 0
                             last = totalMoved()
                         }
