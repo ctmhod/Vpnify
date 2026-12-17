@@ -75,7 +75,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           VER=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -1)
-          NOTES="Diagnostic build 1.0.4, same behaviour as 1.0.3 apart from the log. The TLS probe gives up after 3 seconds instead of 8 and retries once, so a lost packet no longer looks like a dead path. The probes start as soon as the app opens, every tunnel failure is paired with what the server itself answers, both engine logs are included, and a section with nothing in it now says why. The tunnel size is now kept per server instead of one number for all of them; nothing changes until a size is settled for a server."
+          NOTES="Vpnify 1.0.0. Paste a server link and connect. The tunnel size comes from the network the phone is on (its MTU less 80 bytes, never above 1400) and is kept per server. Settings has one share row for the selected server, with its QR code and link. Same signing key as before."
           if gh release view "v$VER" >/dev/null 2>&1; then
             gh release upload "v$VER" out/Vpnify.apk --clobber
           else
