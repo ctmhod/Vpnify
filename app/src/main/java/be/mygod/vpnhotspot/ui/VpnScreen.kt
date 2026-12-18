@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -88,6 +89,7 @@ fun VpnScreen() {
     var screen by remember { mutableStateOf(Screen.Main) }
     var confirmDelete by remember { mutableStateOf<Int?>(null) }
     var editing by remember { mutableStateOf<Int?>(null) }
+    var shareIndex by remember { mutableIntStateOf(-1) }
     var pasteOpen by remember { mutableStateOf(false) }
     var pingText by remember { mutableStateOf("") }
     var pinging by remember { mutableStateOf(false) }
@@ -278,6 +280,7 @@ fun VpnScreen() {
                             note = if (i == selected) "In use" else "Tap to switch",
                             selectedNow = i == selected,
                             onClick = { save(links, i); screen = Screen.Main },
+                            onShare = { shareIndex = i; screen = Screen.Share },
                             onEdit = { editing = i },
                             onDelete = { confirmDelete = i },
                         )
@@ -316,15 +319,17 @@ fun VpnScreen() {
                 }
             }
         }
-        if (screen == Screen.Share && current != null) {
-            ShareScreen(
-                server = current,
+        if (screen == Screen.Share) {
+            // The icon on a row shares that row's server, whatever server is in use.
+            val shareTarget = servers.getOrNull(shareIndex) ?: current
+            if (shareTarget != null) ShareScreen(
+                server = shareTarget,
                 onBack = { screen = Screen.Main },
-                onEdit = { editing = selected },
+                onEdit = { editing = if (shareIndex >= 0) shareIndex else selected },
             )
         }
         if (screen == Screen.Settings) {
-            SettingsScreen(onBack = { screen = Screen.Main }, onShareServer = { if (current != null) screen = Screen.Share })
+            SettingsScreen(onBack = { screen = Screen.Main })
         }
         if (screen == Screen.Scan) {
             ScanScreen(
@@ -506,7 +511,8 @@ private fun Scrim(onDismiss: () -> Unit, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun ServerRow(name: String, note: String, selectedNow: Boolean, onClick: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit) {
+private fun ServerRow(name: String, note: String, selectedNow: Boolean, onClick: () -> Unit,
+                      onShare: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 14.dp).padding(vertical = 4.dp)
             .clip(RoundedCornerShape(18.dp))
@@ -526,6 +532,12 @@ private fun ServerRow(name: String, note: String, selectedNow: Boolean, onClick:
             Spacer(Modifier.height(2.dp))
             Text(note, fontSize = 13.sp, color = Muted)
         }
+        Box(
+            Modifier.size(42.dp).clip(CircleShape).background(Background)
+                .clickable(onClick = onShare),
+            contentAlignment = Alignment.Center,
+        ) { Icon(Icons.Filled.Share, contentDescription = "Share this server", tint = Blue, modifier = Modifier.size(19.dp)) }
+        Spacer(Modifier.width(6.dp))
         Box(
             Modifier.size(42.dp).clip(CircleShape).background(Background)
                 .clickable(onClick = onEdit),

@@ -49,7 +49,7 @@ import kotlinx.coroutines.withContext
  * a grey line under it, a toggle where it belongs, a rule between blocks, and About at the bottom.
  */
 @Composable
-fun SettingsScreen(onBack: () -> Unit, onShareServer: () -> Unit = {}) {
+fun SettingsScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = remember { CoroutineScope(Dispatchers.Main) }
     var auto by remember { mutableStateOf(AppSettings.autoConnect) }
@@ -110,7 +110,15 @@ fun SettingsScreen(onBack: () -> Unit, onShareServer: () -> Unit = {}) {
         ListRow(Glyph.Code, "Source code", "github.com/ctmhod/Vpnify", onClick = { open("https://github.com/ctmhod/Vpnify") })
         ListRow(Glyph.Flag, "Report an issue", "github.com/ctmhod/Vpnify/issues", onClick = { open("https://github.com/ctmhod/Vpnify/issues") })
         ListRow(Glyph.Mail, "Contact developer", "@ctmhod on Telegram", onClick = { open("https://t.me/ctmhod") })
-        ListRow(Glyph.Share, "Share this server", "QR code, share sheet or copy the link", onClick = onShareServer)
+        ListRow(Glyph.Share, "Share the app", "Send the download link", onClick = {
+            // Short English description plus the download page, never the repository.
+            val text = "Vpnify - a simple VPN app for Android. Paste your server link, tap connect.\n" +
+                "Download: https://ctmhod.github.io/Vpnify/"
+            try {
+                context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
+                    .putExtra(Intent.EXTRA_TEXT, text), "Share the app"))
+            } catch (_: Throwable) { }
+        })
         ListRow(Glyph.Shield, "Privacy policy", "What Vpnify does with your data", onClick = { privacyOpen = true })
         // Same rule as his other apps: the error log row exists only when Android Developer options are on.
         val developerOptionsOn = try {

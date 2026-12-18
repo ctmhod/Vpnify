@@ -34,6 +34,16 @@ PY
   if [ -n "$c" ]; then adb shell input tap $c; echo "tapped desc '$1'"; return 0; fi
   echo "NOT FOUND desc '$1'"; return 1
 }
+# One saved server, so the card, the sheet and the row's share icon are all on screen.
+# A demo link, never a real server: nothing here connects.
+adb shell am start -n "$PKG/be.mygod.vpnhotspot.MainActivity" >/dev/null
+sleep 6
+adb shell am force-stop "$PKG"
+adb shell "run-as $PKG mkdir -p /data/data/$PKG/shared_prefs"
+B64=$(printf '%s' '<?xml version="1.0" encoding="utf-8" standalone="yes" ?><map><string name="links">["vless://11111111-2222-3333-4444-555555555555@example.com:443#Demo%20server"]</string></map>' | base64 -w0)
+adb shell "run-as $PKG sh -c 'echo $B64 | base64 -d > /data/data/$PKG/shared_prefs/routify_xray.xml'"
+adb shell "run-as $PKG cat /data/data/$PKG/shared_prefs/routify_xray.xml" | head -2
+
 adb shell am start -n "$PKG/be.mygod.vpnhotspot.MainActivity" >/dev/null
 sleep 10
 shot 01-main
@@ -60,5 +70,16 @@ sleep 2
 adb shell input swipe 540 1900 540 800 400
 sleep 3
 shot 06-about
+# The share icon on the saved server row opens the share screen.
+adb shell am force-stop "$PKG"
+sleep 2
+adb shell am start -n "$PKG/be.mygod.vpnhotspot.MainActivity" >/dev/null
+sleep 8
+tap_text "Demo server" || tap_text "Tap to choose another server"
+sleep 3
+shot 02b-servers-with-server
+tap_desc "Share this server"
+sleep 4
+shot 07-share
 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml shots/ui.xml >/dev/null 2>&1
 echo DONE

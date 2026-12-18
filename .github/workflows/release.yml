@@ -75,7 +75,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           VER=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -1)
-          NOTES="Vpnify 1.0.2. The engine and the tunnel are Routify's own, line for line: one warm multiplexed connection to the server, a 1500-byte tunnel that carries IPv4 only, and the same SOCKS inbound with UDP for QUIC. Nothing measures the line, reconnects on its own or changes a saved setting; what you saved is what connects. Same signing key as before."
+          NOTES="Vpnify 1.0.3. Sharing a server is where it belongs: a share icon on every saved server row, next to the pencil and the bin, which opens the same QR code, share sheet and copy-link screen as before. Settings now shares the app itself, like the rest of the family. The engine, the tunnel and the QR screen are untouched. Same signing key as before."
           if gh release view "v$VER" >/dev/null 2>&1; then
             gh release upload "v$VER" out/Vpnify.apk --clobber
           else
