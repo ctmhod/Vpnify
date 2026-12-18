@@ -34,6 +34,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
@@ -270,8 +271,16 @@ fun VpnScreen() {
                 Column(Modifier.padding(bottom = 20.dp)) {
                     ScreenBar(
                         title = "Servers",
-                        subtitle = if (servers.isEmpty()) "Add your first server to connect"
-                        else "Tap a server to use it, the pencil to edit it",
+                        subtitle = if (servers.isEmpty()) "Tap + to add your first server"
+                        else "Tap a server to use it, the icons to share, edit or delete it",
+                        trailing = {
+                            // Adding a server lives here now: one round + beside the title.
+                            Box(
+                                Modifier.size(44.dp).clip(CircleShape).background(Tint)
+                                    .clickable { screen = Screen.Add },
+                                contentAlignment = Alignment.Center,
+                            ) { Icon(Icons.Filled.Add, contentDescription = "Add a server", tint = Blue, modifier = Modifier.size(24.dp)) }
+                        },
                     )
                     Spacer(Modifier.height(10.dp))
                     servers.forEachIndexed { i, s ->
@@ -285,11 +294,7 @@ fun VpnScreen() {
                             onDelete = { confirmDelete = i },
                         )
                     }
-                    Spacer(Modifier.height(12.dp))
-                    HairLine()
-                    Spacer(Modifier.height(4.dp))
-                    ListRow(Glyph.Qr, "Add a server", "Scan a code or paste a link", onClick = { screen = Screen.Add })
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(16.dp))
                     Column(Modifier.padding(horizontal = 22.dp)) {
                         GhostButton("Done") { screen = Screen.Main }
                     }

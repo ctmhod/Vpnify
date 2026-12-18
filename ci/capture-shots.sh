@@ -34,6 +34,7 @@ PY
   if [ -n "$c" ]; then adb shell input tap $c; echo "tapped desc '$1'"; return 0; fi
   echo "NOT FOUND desc '$1'"; return 1
 }
+
 # One saved server, so the card, the sheet and the row's share icon are all on screen.
 # A demo link, never a real server: nothing here connects.
 adb shell am start -n "$PKG/be.mygod.vpnhotspot.MainActivity" >/dev/null
@@ -47,11 +48,12 @@ adb shell "run-as $PKG cat /data/data/$PKG/shared_prefs/routify_xray.xml" | head
 adb shell am start -n "$PKG/be.mygod.vpnhotspot.MainActivity" >/dev/null
 sleep 10
 shot 01-main
-# The "No server yet" card opens the servers sheet.
-tap_text "Tap to add your server" || tap_text "No server yet"
+# The server card opens the servers sheet.
+tap_text "Demo server" || tap_text "Tap to choose another server" || tap_text "No server yet"
 sleep 3
 shot 02-servers
-tap_text "Add a server"
+# The round + beside the title opens the add sheet.
+tap_desc "Add a server"
 sleep 3
 shot 03-add-server
 tap_text "Paste a link"
@@ -70,14 +72,14 @@ sleep 2
 adb shell input swipe 540 1900 540 800 400
 sleep 3
 shot 06-about
-# The share icon on the saved server row opens the share screen.
+# The share icon on a saved server row opens the share screen for that server.
 adb shell am force-stop "$PKG"
 sleep 2
 adb shell am start -n "$PKG/be.mygod.vpnhotspot.MainActivity" >/dev/null
 sleep 8
 tap_text "Demo server" || tap_text "Tap to choose another server"
 sleep 3
-shot 02b-servers-with-server
+shot 02b-servers-saved
 tap_desc "Share this server"
 sleep 4
 shot 07-share
