@@ -272,7 +272,8 @@ fun VpnScreen() {
                     ScreenBar(
                         title = "Servers",
                         subtitle = if (servers.isEmpty()) "Tap + to add your first server"
-                        else "Tap a server to use it, the icons to share, edit or delete it",
+                        else "Tap a server to use it. The share icon shares it, the pencil edits it, the bin deletes it, and + adds a new one.",
+                        subtitleGap = 14.dp,
                         trailing = {
                             // Adding a server lives here now: one round + beside the title.
                             Box(

@@ -167,7 +167,8 @@ internal fun LineIcon(kind: Glyph, tint: Color = Blue, size: Dp = 24.dp, stroke:
 
 /** The header every inner screen uses: a round back button, a big title, an optional line under it. */
 @Composable
-internal fun ScreenBar(title: String, subtitle: String? = null, onBack: (() -> Unit)? = null, trailing: @Composable (() -> Unit)? = null) {
+internal fun ScreenBar(title: String, subtitle: String? = null, onBack: (() -> Unit)? = null,
+                       trailing: @Composable (() -> Unit)? = null, subtitleGap: Dp = 6.dp) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp).padding(top = 40.dp, bottom = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (onBack != null) {
@@ -181,7 +182,7 @@ internal fun ScreenBar(title: String, subtitle: String? = null, onBack: (() -> U
             if (trailing != null) trailing()
         }
         if (subtitle != null) {
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(subtitleGap))
             Text(subtitle, fontSize = 15.sp, color = Muted, lineHeight = 21.sp)
         }
     }
