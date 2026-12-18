@@ -93,11 +93,14 @@ run_one() { # $1 = name, $2 = link
   # Every one of these is bounded: a netcat that never returns must not hold the run.
   timeout 40 adb shell "cat /data/local/tmp/dnsq.bin | $NC -u -w 6 198.18.0.2 53 | od -An -tx1 | head -4" | tr -d '\r'
   # IPv4 on purpose: the tunnel carries IPv4 only, so an IPv6 literal here would say nothing about it.
-  YT_IP=$(getent ahostsv4 www.youtube.com | awk '{print $1; exit}')
-  echo "youtube.com over IPv4: ${YT_IP:-not resolved}"
-  echo "QUIC version-negotiation probe to $YT_IP:443:"
-  timeout 30 adb shell "printf '%b' '\\300\\032\\052\\072\\01012345678\\010abcdefgh' > /data/local/tmp/quic.bin; head -c 1168 /dev/zero >> /data/local/tmp/quic.bin; wc -c < /data/local/tmp/quic.bin"
-  timeout 40 adb shell "cat /data/local/tmp/quic.bin | $NC -u -w 8 $YT_IP 443 | od -An -tx1 | head -4" | tr -d '\r'
+  # A QUIC server answers an unknown version with a Version Negotiation packet, which needs no keys. It only does so
+  # for a datagram of at least 1200 bytes, so the probe is built at exactly that size.
+  timeout 30 adb shell "printf '%b' '\\300\\032\\052\\072\\01012345678\\010abcdefgh' > /data/local/tmp/qh.bin; head -c 1200 /dev/zero > /data/local/tmp/quic.bin; dd if=/data/local/tmp/qh.bin of=/data/local/tmp/quic.bin conv=notrunc 2>/dev/null; wc -c < /data/local/tmp/quic.bin"
+  for target in www.youtube.com speed.cloudflare.com; do
+    IP=$(getent ahostsv4 "$target" | awk '{print $1; exit}')
+    echo "QUIC version-negotiation probe to $target ($IP):443:"
+    timeout 40 adb shell "cat /data/local/tmp/quic.bin | $NC -u -w 8 $IP 443 | od -An -tx1 | head -4" | tr -d '\r'
+  done
   echo "---- youtube, then github, then a 5 MB file while another page opens ----"
   adb shell am start -a android.intent.action.VIEW -d "https://www.youtube.com" >/dev/null 2>&1
   sleep 25
