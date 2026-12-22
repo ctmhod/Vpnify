@@ -67,7 +67,7 @@ button.gh{background:none;border-top:0;border-left:0;border-right:0;font-family:
 </main>
 <script>
 const T={en:{tag:"A small Android app that does one thing: a VPN. Paste a server link, tap connect.",dl:"Download for Android",full:"APK",gh:"View on GitHub",scan:"Scan to download",qrtitle:"Download Vpnify on your phone",scan2:"Scan this code with your phone camera to download Vpnify and install it on your Android.",showqr:"Show QR code",foot:"No ads · Open source · Android 10+",badge:"Latest release",btn:"العربية",title:"Vpnify - Download"},
-ar:{tag:"تطبيق صغير لأندرويد بيعمل حاجة واحدة: VPN. الصق لينك سيرفر واضغط اتصال.",dl:"تحميل للأندرويد",full:"ملف APK",gh:"عرض على GitHub",qrtitle:"حمّل Vpnify على جوالك",scan2:"وجّه كاميرا جوالك نحو الرمز لفتح هذه الصفحة وتحميل التطبيق.",scan:"امسح الرمز للتحميل",showqr:"عرض رمز QR",foot:"بدون إعلانات · مفتوح المصدر · أندرويد 10+",badge:"أحدث إصدار",btn:"English",title:"Vpnify - تحميل"}};
+ar:{tag:"تطبيق خفيف للاتصال بخادم VPN على أندرويد. ألصق رابط الخادم، ثم اضغط «اتصال».",dl:"تحميل للأندرويد",full:"ملف APK",gh:"عرض على GitHub",qrtitle:"حمّل Vpnify على جوالك",scan2:"وجّه كاميرا جوالك نحو الرمز لفتح هذه الصفحة وتحميل التطبيق.",scan:"امسح الرمز للتحميل",showqr:"عرض رمز QR",foot:"بدون إعلانات · مفتوح المصدر · أندرويد 10+",badge:"أحدث إصدار",btn:"English",title:"Vpnify - تحميل"}};
 const qm=document.getElementById("qrmodal");qrbtn.onclick=()=>{qm.hidden=false};qrclose.onclick=()=>{qm.hidden=true};qm.onclick=e=>{if(e.target===qm)qm.hidden=true};document.addEventListener("keydown",e=>{if(e.key=="Escape")qm.hidden=true});
 let tagName="";
 function setLang(l){const t=T[l];document.documentElement.lang=l;document.documentElement.dir=l=="ar"?"rtl":"ltr";
